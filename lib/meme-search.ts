@@ -13,7 +13,9 @@ export const memeTopics = [
 
 export type MemeTopic = typeof memeTopics[number]['id'];
 export type MemeBrowsePath = '/' | '/meme';
+export type MemeKeyword = { id: string; name: string; sort_order: number };
 export type MemeFilters = {
+  keywords: string[];
   topic: MemeTopic | 'all';
   style: HumorStyle | 'all';
   from: string;
@@ -23,23 +25,41 @@ export type MemeFilters = {
 
 export type MemeSearchParams = Record<string, string | string[] | undefined>;
 
+const keywordIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function validMemeDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-export function parseMemeFilters(params: MemeSearchParams): { filters: MemeFilters; errors: string[] } {
+export function parseMemeFilters(params: MemeSearchParams, catalog: readonly MemeKeyword[] = []): { filters: MemeFilters; errors: string[] } {
   const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] ?? '' : value ?? '';
+  const all = (value: string | string[] | undefined) => value === undefined ? [] : Array.isArray(value) ? value : [value];
   const errors: string[] = [];
   const rawTopic = first(params.topic);
   const rawStyle = first(params.style);
   const rawPage = first(params.page);
-  const filters: MemeFilters = { topic: 'all', style: 'all', from: first(params.from), to: first(params.to), page: 1 };
+  const filters: MemeFilters = { keywords: [], topic: 'all', style: 'all', from: first(params.from), to: first(params.to), page: 1 };
 
   if (rawTopic && rawTopic !== 'all') {
     if (memeTopics.some(topic => topic.id === rawTopic)) filters.topic = rawTopic as MemeTopic;
     else errors.push('Unknown topic; showing all topics.');
+  }
+  const activeKeywordIds = new Set(catalog.map(keyword => keyword.id.toLowerCase()));
+  const seenKeywordIds = new Set<string>();
+  for (const rawId of all(params.keyword)) {
+    const id = rawId.toLowerCase();
+    if (!keywordIdPattern.test(id) || !activeKeywordIds.has(id)) {
+      if (!errors.includes('One or more keyword filters are unavailable and were removed.')) {
+        errors.push('One or more keyword filters are unavailable and were removed.');
+      }
+      continue;
+    }
+    if (!seenKeywordIds.has(id)) {
+      filters.keywords.push(id);
+      seenKeywordIds.add(id);
+    }
   }
   if (rawStyle && rawStyle !== 'all') {
     if (styles.includes(rawStyle as HumorStyle)) filters.style = rawStyle as HumorStyle;
@@ -64,6 +84,7 @@ export function parseMemeFilters(params: MemeSearchParams): { filters: MemeFilte
 export function memeHref(filters: MemeFilters, browsePath: MemeBrowsePath = '/meme'): string {
   const params = new URLSearchParams();
   if (browsePath === '/') params.set('view', 'feed');
+  for (const keywordId of filters.keywords) params.append('keyword', keywordId);
   if (filters.topic !== 'all') params.set('topic', filters.topic);
   if (filters.style !== 'all') params.set('style', filters.style);
   if (filters.from) params.set('from', filters.from);
@@ -79,6 +100,10 @@ export function memeTopicFilter(topicId: MemeFilters['topic']): string | null {
   if (!topic) return null;
   const query = JSON.stringify(topic.query);
   return `caption.wfts(english).${query},situation.wfts(english).${query}`;
+}
+
+export function memeTextQuery(topicId: MemeFilters['topic']): string | null {
+  return memeTopics.find(item => item.id === topicId)?.query ?? null;
 }
 
 export function visibleMemeTopics(widths: readonly number[], available: number, gap: number): number {

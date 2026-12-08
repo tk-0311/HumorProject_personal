@@ -39,15 +39,13 @@ export default function CaptionCard({ caption, likes, dislikes, myVote, canVote,
   }
   return (
     <article id={`caption-${caption.id}`} className={`app-surface w-full min-w-0 scroll-mt-6 rounded-2xl border border-[var(--border)] ${compact ? 'flex h-full flex-col p-4' : 'p-5 sm:p-6'}`}>
-      <div className={`flex flex-wrap justify-between gap-2 text-[var(--muted)] ${compact ? 'text-xs' : 'text-sm'}`}><span>{mockImage ? 'Mock meme' : 'AI caption'} · {caption.style}</span><time dateTime={caption.created_at}>{new Date(caption.created_at).toISOString().slice(0,10)}</time></div>
-      {caption.situation !== 'A photo shared for a caption.' && <p className="mt-4 break-words text-sm text-[var(--muted)]">{caption.situation}</p>}
+      <div className={`flex flex-wrap justify-between gap-2 text-[var(--muted)] ${compact ? 'text-xs' : 'text-sm'}`}><span>{mockImage ? 'Mock meme' : 'AI caption'}</span><time dateTime={caption.created_at}>{new Date(caption.created_at).toISOString().slice(0,10)}</time></div>
       {caption.image_path && <div className={`mt-4 overflow-hidden rounded-xl border border-[var(--border)] ${compact ? 'flex aspect-[4/3] items-center justify-center' : ''}`}>
         {imageUrl && failedImageUrl !== imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageUrl} alt={mockImage ? `Meme template for: ${caption.situation}` : 'User-uploaded photo for this AI caption'} loading="lazy" onError={() => setFailedImageUrl(imageUrl)} className={compact ? 'h-full w-full object-contain' : 'max-h-[480px] w-full object-contain'} />
         ) : <div className="p-4 text-sm text-[var(--muted)]"><p>Photo could not load.</p>{imageUrl && <button type="button" onClick={() => setFailedImageUrl(null)} className="mt-2 min-h-11 rounded-lg border border-[var(--border)] px-4 font-semibold">Retry photo</button>}</div>}
       </div>}
-      {mockImage && <a href={mockImage} target="_blank" rel="noopener noreferrer" className="mt-2 self-start text-xs text-[var(--muted)] underline underline-offset-2">Template: Imgflip</a>}
       <h3 className={`my-5 whitespace-pre-wrap break-words font-semibold leading-relaxed ${compact ? 'text-lg' : 'text-2xl'}`}>{caption.caption}</h3>
       <div className={`flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4 ${compact ? 'mt-auto' : ''}`}>
         {canVote ? <>{([1,-1] as const).map(value => <button key={value} disabled={pending} aria-pressed={current.vote === value} aria-label={`${value === 1 ? 'Upvote' : 'Downvote'} caption`} onClick={() => cast(value)} className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-bold ${current.vote === value ? 'border-[var(--accent-strong)] bg-[var(--accent)] text-[#252923]' : 'border-[var(--border)]'}`}>{value === 1 ? '↑ Funny' : '↓ Try again'}</button>)}</> : <Link href="/login" className="rounded-lg border border-[var(--border)] px-4 py-3 text-sm font-bold">Log in to rate</Link>}

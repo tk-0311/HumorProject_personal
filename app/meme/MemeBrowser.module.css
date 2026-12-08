@@ -8,6 +8,7 @@
 .topic:hover, .button:hover { background: var(--menu-hover); }
 .topic[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: #252923; }
 .check { visibility: hidden; flex-shrink: 0; font-weight: 700; }
+.topic[aria-pressed='false'] .check { display: none; }
 .topic[aria-pressed='true'] .check { visibility: visible; }
 .topic:disabled, .button:disabled, .chip:disabled, .textButton:disabled { cursor: wait; opacity: .65; }
 .more { min-width: 72px; }
@@ -16,8 +17,11 @@
 .count { display: inline-flex; min-width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: .35rem; background: var(--accent); color: #252923; font-size: .6875rem; }
 .measure { position: absolute; width: 100%; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .measure > div { display: flex; gap: .5rem; width: max-content; }
-.extraTopics { flex-wrap: wrap; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.extraTopics { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--border); }
 .extraTopics[hidden] { display: none; }
+.topicGroup + .topicGroup { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.topicGroup h2 { margin-bottom: .5rem; color: var(--muted); font-size: .75rem; font-weight: 700; }
+.extraTopicButtons { display: flex; flex-wrap: wrap; gap: .5rem; }
 .popover { position: absolute; top: calc(100% + 10px); right: 0; z-index: 10; width: min(370px, calc(100vw - 40px)); padding: 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); color: var(--foreground); box-shadow: 0 14px 42px #0002, 0 3px 8px #0001; }
 .popoverHeading { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; }
 .popoverHeading h3 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -.02em; }

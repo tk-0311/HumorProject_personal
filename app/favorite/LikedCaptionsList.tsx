@@ -25,7 +25,7 @@ export default function LikedCaptionsList({ initialCaptions }: { initialCaptions
   }
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {captions.map(({ caption, likes, dislikes, imageUrl }) => (
         <CaptionCard
           key={caption.id}
@@ -34,6 +34,7 @@ export default function LikedCaptionsList({ initialCaptions }: { initialCaptions
           dislikes={dislikes}
           myVote={1}
           canVote
+          compact
           imageUrl={imageUrl}
           onVoteChange={(value) => {
             if (value !== 1) setCaptions((current) => current.filter((item) => item.caption.id !== caption.id));

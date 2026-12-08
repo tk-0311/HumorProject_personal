@@ -23,19 +23,41 @@ This is the community app and public caption feed. Its caption surface is `humor
 | Votes | Composite key `(user_id, generation_id)`; `value = 1` or `-1`. Never write a derived aggregate count. |
 | Discussion | `caption_comments`, `caption_comment_likes`, and `caption_comment_like_counts`. |
 | Generate/publish | `claim_caption_attempt`, configured canonical chain through the signed Prompt Studio API, `save_caption_draft`, and owner-only `publish_caption_choice`. |
-| Images | `caption-images`, `get_saved_image`/`list_saved_images`, and shared byte-based upload duplicate prevention. Shared references protect images used elsewhere. |
-| Shared keywords | Admin-only catalog and published-pair assignments now exist; this app has no keyword-table integration yet. |
+| Images | `caption-images`, `get_saved_image`/`list_saved_images`, and shared byte-based upload duplicate prevention. Shared references protect images used elsewhere. The 16 mock template objects uploaded on 2026-12-01 remain unlinked; no community caption image paths were changed. |
+| Shared keywords | Admin-only catalog and published-pair assignments; this app reads them through live read-only RPCs, never through direct keyword-table access. `personal_keyword_caption_feed` returns `{id: string}[]`; extract IDs before fetching captions. |
 | Models/telemetry | Shared `ai_models`/`ai_model_defaults` and `record_app_telemetry_v3`. |
 
 Source entry points: [caption actions](app/captions/actions.ts), [feed](app/components/CaptionFeed.tsx), [generation/publication](app/new/actions.ts), [profile actions](app/profile/actions.ts), [signup checks](lib/auth/signup-policy.ts), [model types](lib/ai/model-types.ts), [saved images](lib/storage/saved-images.ts), [base database SQL](database), and [migrations](supabase/migrations).
 
 The SQL under `database/` and older migrations includes historical draft-publication behavior. The live schema below includes later Studio migrations that consume published drafts and retain private receipts; do not infer current behavior from the oldest script alone.
 
-## Shared Admin keyword storage — applied; Personal integration pending
+## Shared Admin keyword storage — applied; Personal browse migration proposed, not applied
 
 On 2026-11-17, the user explicitly approved applying the prepared [Admin keyword setup](../HP_admin_panel/database/meme-keywords.sql) to shared project `apbmaxmpvkaltywewlsh`. Migration `20261118015223_admin_meme_keywords` added `meme_keywords`, generation-owned `meme_keyword_assignments`, ten admin functions, access controls/indexes, and eight catalog seeds. Post-apply metadata and seed state were verified read-only and are included in the shared snapshot below. No existing pairs were backfilled; assignments were empty after activation.
 
-The catalog and pair editor are currently Admin-only. Personal's current keyword/topic search and caption generation contract remain unchanged; it does not yet read or write these keyword tables. This shared storage activation does not adopt the proposed JSON formatter response or expand humor styles. A future integration must define the appropriate read and generation/publishing contracts without exposing catalog audit fields.
+The catalog and pair editor remain Admin-only. Personal's source now loads the active catalog and implements multi-keyword OR browsing while preserving the existing text topics as a separate filter group. The approved read-only RPC migration is prepared but unapplied; the live app therefore cannot yet use keyword browsing. No keyword table access, generation contract, draft format, or humor styles changed.
+
+### Proposed Personal browse contract — not live
+
+The user approved a narrowly scoped read-only integration for project `apbmaxmpvkaltywewlsh`, with the search RPC returning matching published caption IDs. The source-derived proposal is [migration `20261201151521_personal_keyword_browse`](supabase/migrations/20261201151521_personal_keyword_browse.sql):
+
+- `personal_list_meme_keywords()` returns active `id`, `name`, and `sort_order` values, ordered as Admin defines them.
+- `personal_keyword_caption_feed(uuid[], text, text, timestamptz, timestamptz, integer, integer)` returns matching published caption IDs only. Any selected active keyword matches (OR); the selected legacy text topic is an independent OR match. Style, date, and pagination filters remain supported.
+- Both proposed functions are `STABLE SECURITY DEFINER` with an empty `search_path`, revoke execution from `PUBLIC`, and grant execution to `anon` and `authenticated`. Personal fetches the existing public caption projection separately through its existing `ai_generations` read access. No table grants, policies, or assignment rows are changed.
+
+Source and migration were reviewed on **2026-12-01**; no live schema verification was possible because authenticated Supabase CLI/Dashboard access was unavailable. The migration remains unapplied, so the shared live schema snapshot below remains verified only through **2026-11-17**. No database changes were executed in this task.
+
+### Proposed mock template relink — not live
+
+The user approved preparing (not applying) [migration `20261201215809_admin_link_mock_internet_meme_images`](supabase/migrations/20261201215809_admin_link_mock_internet_meme_images.sql) for production project `apbmaxmpvkaltywewlsh`. It adds `public.admin_link_mock_internet_meme_images()`, an admin-only `SECURITY DEFINER` RPC with an empty `search_path`, explicit `PUBLIC`/`anon` revocation, and an `authenticated` grant. The function checks `auth.uid()` and `public.is_admin()`, derives the Storage folder from the caller JWT, validates the 16 stored image objects, and maps only the 24 exact seeded generation IDs and original URLs. It updates only matching `ai_generations.image_path` values; the existing trigger recalculates the derived `content_key`. Repeated calls are safe and update only rows still carrying their expected external URL.
+
+The Admin source also adds a CSRF-protected endpoint to invoke the RPC with the signed-in user's JWT. Neither the migration nor endpoint is deployed, and no schema or row update was performed. The live snapshot remains verified only through **2026-11-17**; the 24 mock rows remain pointed at their original external URLs until this proposal is explicitly applied and invoked.
+
+## Keyword browse read-only verification — 2026-12-08
+
+This supersedes the earlier notes describing Personal browsing as unapplied. Read-only inspection of production project `apbmaxmpvkaltywewlsh` confirmed live `personal_list_meme_keywords()` and `personal_keyword_caption_feed(uuid[], text, text, timestamptz, timestamptz, integer, integer)` definitions matching the prepared `20261201151521_personal_keyword_browse.sql` contract. Both are STABLE SECURITY DEFINER functions with an empty search path and execution grants for `anon` and `authenticated`. The search returns `TABLE(id uuid)`, serialized as `{id: string}[]`, rather than a UUID array. The prepared migration is absent from migration history, so its application date and change provenance remain unverified.
+
+Personal's app code now extracts the row IDs before its existing public caption fetch. A read-only public-client check loaded eight active keywords and retrieved all six matching captions for one assigned keyword. No database changes were authorized or executed in this task. The historical shared snapshot below was not re-audited in full and retains its original verification date.
 
 <!-- BEGIN SHARED SUPABASE SNAPSHOT -->
 ## Shared Supabase snapshot
@@ -1194,7 +1216,14 @@ Live history is shown for provenance. Some older local SQL filenames/version tim
 | --- | --- | --- |
 | 2026-11-17 | Created the shared documentation baseline. No schema, data, Auth, or Storage changes were made. | Read-only metadata from project `apbmaxmpvkaltywewlsh`; latest applied migration `20261105194243_manage_general_chain_run_metadata_and_deletion`. |
 | 2026-11-17 | Applied the user-approved prepared Admin keyword setup to shared project `apbmaxmpvkaltywewlsh` (current shared environment): `meme_keywords`, `meme_keyword_assignments`, eight catalog seed rows, ten functions, indexes, admin-only RLS/grants. Migration `20261118015223_admin_meme_keywords`; source `HP_admin_panel/database/meme-keywords.sql`. Approval scope was this prepared setup only; no existing-pair backfill or AI/Personal integration. | Read-only post-apply metadata verified 29 app tables (27 public, 2 private), RLS enabled on all 29, 92 public/private functions, the new columns/keys/delete actions/indexes/policies/grants/function security and signatures, eight seeded keywords in order, zero assignments, and the applied migration record. Storage remains four buckets; no fixture-writing tests or additional data mutations were run. |
+| 2026-12-01 | With explicit approval for production project `apbmaxmpvkaltywewlsh`, uploaded 16 unique images from the 24-row mock template set to private `caption-images` through the authenticated Admin `/api/images` flow. No schema migration was applied; no `ai_generations.image_path` values were changed. | Read-only Admin library queries verified all 16 objects and image-file requests returned 200 with valid JPEG/PNG bytes; each object had zero linked records. The 24 mock generation rows remain unlinked to these Storage objects. |
 
 For a subsequent authorized database change, add a dated entry with the target environment, approval scope, migration/change reference, affected objects/apps, and read-only verification result. Record proposed work separately until applied.
 
 <!-- END SHARED SUPABASE SNAPSHOT -->
+
+### Personal app-specific change log
+
+| Date | Change | Verification |
+| --- | --- | --- |
+| 2026-12-01 | Implemented active keyword browsing in Personal source and prepared approved read-only RPC migration `20261201151521_personal_keyword_browse`. Approval scope: active catalog fields and matching published caption IDs in shared project `apbmaxmpvkaltywewlsh`; no table access changes or data/tag writes. | Source review only; migration unapplied and live state not verified because authenticated Supabase access was unavailable. Focused search tests, TypeScript, lint, and production build passed; lint reports three existing warnings in `app/components/HumorLanding.tsx`. |

@@ -2,11 +2,12 @@
 
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { memeHref, memeTopics, validMemeDate, visibleMemeTopics, type MemeBrowsePath, type MemeFilters } from '@/lib/meme-search';
+import { memeHref, memeTopics, validMemeDate, visibleMemeTopics, type MemeBrowsePath, type MemeFilters, type MemeKeyword } from '@/lib/meme-search';
 import styles from './MemeBrowser.module.css';
 
 const memeTypes = [{ id: 'dry', label: 'Dry' }, { id: 'wholesome', label: 'Wholesome' }, { id: 'absurd', label: 'Absurd' }] as const;
 type Refinements = Pick<MemeFilters, 'style' | 'from' | 'to'>;
+type Refinement = { key: string; label: string; remove: () => void };
 
 function CloseIcon() {
   return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>;
@@ -16,7 +17,7 @@ function shortDate(value: string) {
   return new Date(`${value}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-export default function MemeBrowser({ filters, errors, children, showFilters = true, browsePath = '/meme' }: { filters: MemeFilters; errors: string[]; children: ReactNode; showFilters?: boolean; browsePath?: MemeBrowsePath }) {
+export default function MemeBrowser({ filters, errors, keywords, keywordError, children, showFilters = true, browsePath = '/meme' }: { filters: MemeFilters; errors: string[]; keywords: MemeKeyword[]; keywordError: string | null; children: ReactNode; showFilters?: boolean; browsePath?: MemeBrowsePath }) {
   const router = useRouter();
   const [active, setActive] = useOptimistic(filters);
   const [pending, startTransition] = useTransition();
@@ -48,7 +49,7 @@ export default function MemeBrowser({ filters, errors, children, showFilters = t
     measure();
     void document.fonts.ready.then(measure);
     return () => { alive = false; observer.disconnect(); };
-  }, [showFilters]);
+  }, [showFilters, keywords]);
 
   useEffect(() => {
     if (!open || !showFilters) return;
@@ -94,18 +95,28 @@ export default function MemeBrowser({ filters, errors, children, showFilters = t
     return <button key={topic.id} type="button" className={styles.topic} aria-pressed={active.topic === topic.id} disabled={pending} onClick={() => navigate({ ...active, topic: active.topic === topic.id ? 'all' : topic.id })}><span className={styles.check} aria-hidden="true">✓</span>{topic.label}</button>;
   }
 
-  const refinements = [
-    ...(active.style !== 'all' ? [{ key: 'style' as const, label: memeTypes.find(type => type.id === active.style)!.label }] : []),
-    ...(active.from ? [{ key: 'from' as const, label: `Since ${shortDate(active.from)}` }] : []),
-    ...(active.to ? [{ key: 'to' as const, label: `Through ${shortDate(active.to)}` }] : []),
+  function keywordButton(keyword: MemeKeyword) {
+    const selected = active.keywords.includes(keyword.id);
+    return <button key={keyword.id} type="button" className={styles.topic} aria-pressed={selected} disabled={pending} onClick={() => navigate({ ...active, keywords: selected ? active.keywords.filter(id => id !== keyword.id) : [...active.keywords, keyword.id] })}><span className={styles.check} aria-hidden="true">✓</span>{keyword.name}</button>;
+  }
+
+  const refinements: Refinement[] = [
+    ...active.keywords.flatMap(id => {
+      const keyword = keywords.find(item => item.id === id);
+      return keyword ? [{ key: `keyword:${id}`, label: keyword.name, remove: () => navigate({ ...active, keywords: active.keywords.filter(value => value !== id) }) }] : [];
+    }),
+    ...(active.topic !== 'all' ? [{ key: 'topic', label: memeTopics.find(topic => topic.id === active.topic)!.label, remove: () => navigate({ ...active, topic: 'all' }) }] : []),
+    ...(active.style !== 'all' ? [{ key: 'style', label: memeTypes.find(type => type.id === active.style)!.label, remove: () => navigate({ ...active, style: 'all' }) }] : []),
+    ...(active.from ? [{ key: 'from', label: `Since ${shortDate(active.from)}`, remove: () => navigate({ ...active, from: '' }) }] : []),
+    ...(active.to ? [{ key: 'to', label: `Through ${shortDate(active.to)}`, remove: () => navigate({ ...active, to: '' }) }] : []),
   ];
 
   return (
     <>
       <section className={styles.search} aria-label="Find a meme">
-        <div className={styles.measure} aria-hidden="true"><div ref={measureRef}>{memeTopics.map(topic => <span key={topic.id} className={styles.topic}><span className={styles.check}>✓</span>{topic.label}</span>)}</div></div>
+        <div className={styles.measure} aria-hidden="true"><div ref={measureRef}>{keywords.map(keyword => <span key={keyword.id} className={styles.topic}><span className={styles.check}>✓</span>{keyword.name}</span>)}</div></div>
         <div ref={barRef} className={styles.bar}>
-          <div className={styles.primaryTopics} role="group" aria-label="Topics">{memeTopics.slice(0, visibleCount).map(topicButton)}</div>
+          <div className={styles.primaryTopics} role="group" aria-label="Keywords">{keywords.slice(0, visibleCount).map(keywordButton)}{!keywords.length && <span className={styles.note}>{keywordError ? 'Keywords unavailable' : 'No active keywords'}</span>}</div>
           <button ref={moreRef} className={`${styles.button} ${styles.more}`} type="button" aria-expanded={expanded} aria-controls="more-meme-topics" onClick={() => { setOpen(false); setExpanded(!expanded); }}>{expanded ? 'Less' : 'More…'}</button>
           {showFilters && <div className={styles.filterAnchor}>
             <button ref={filterRef} className={`${styles.button} ${styles.filterToggle}`} type="button" aria-expanded={open} aria-haspopup="dialog" aria-controls="meme-filter-panel" onClick={toggleFilters}>
@@ -126,8 +137,12 @@ export default function MemeBrowser({ filters, errors, children, showFilters = t
             </div>}
           </div>}
         </div>
-        <div id="more-meme-topics" className={styles.extraTopics} role="group" aria-label="More topics" hidden={!expanded}>{memeTopics.slice(visibleCount).map(topicButton)}</div>
-        {showFilters && refinements.length > 0 && <div className={styles.refinements} aria-label="Active filters">{refinements.map(item => <button key={item.key} className={styles.chip} type="button" disabled={pending} aria-label={`Remove ${item.label} filter`} onClick={() => navigate({ ...active, [item.key]: item.key === 'style' ? 'all' : '' })}>{item.label}<CloseIcon /></button>)}<button className={styles.textButton} type="button" disabled={pending} onClick={() => navigate({ ...active, style: 'all', from: '', to: '' })}>Clear filters</button></div>}
+        <div id="more-meme-topics" className={styles.extraTopics} hidden={!expanded}>
+          {keywords.length > visibleCount && <div className={styles.topicGroup}><h2>More keywords</h2><div className={styles.extraTopicButtons} role="group" aria-label="More keywords">{keywords.slice(visibleCount).map(keywordButton)}</div></div>}
+          <div className={styles.topicGroup}><h2>Text topics</h2><div className={styles.extraTopicButtons} role="group" aria-label="Legacy text topics">{memeTopics.map(topicButton)}</div><p className={styles.note}>These search caption and situation text, including older untagged memes.</p></div>
+        </div>
+        {keywordError && <p className={styles.errors} role="status">{keywordError}</p>}
+        {showFilters && refinements.length > 0 && <div className={styles.refinements} aria-label="Active filters">{refinements.map(item => <button key={item.key} className={styles.chip} type="button" disabled={pending} aria-label={`Remove ${item.label} filter`} onClick={item.remove}>{item.label}<CloseIcon /></button>)}<button className={styles.textButton} type="button" disabled={pending} onClick={() => navigate({ ...active, keywords: [], topic: 'all', style: 'all', from: '', to: '' })}>Clear filters</button></div>}
         {errors.length > 0 && <ul className={styles.errors} role="status">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
         <p className="sr-only" role="status" aria-live="polite">{pending ? 'Updating memes…' : ''}</p>
       </section>

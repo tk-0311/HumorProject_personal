@@ -6,6 +6,7 @@ import CaptionFeed from './components/CaptionFeed';
 import HumorLanding from './components/HumorLanding';
 import MemeBrowser from './meme/MemeBrowser';
 import { parseMemeFilters, type MemeSearchParams } from '@/lib/meme-search';
+import { loadMemeKeywords } from '@/lib/meme-keywords';
 import MemeFeedShell from './components/MemeFeedShell';
 
 export default async function Page({ searchParams }: { searchParams: Promise<MemeSearchParams> }) {
@@ -17,7 +18,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Mem
   // Visitors can open the home feed from the landing page without signing in.
   if (!user && view !== 'feed') return <><NavBar /><HumorLanding><CaptionFeed canVote={false} /></HumorLanding></>;
 
-  const { filters, errors } = parseMemeFilters({ topic: params.topic, page: params.page });
+  const keywordResult = await loadMemeKeywords(supabase);
+  const keywords = keywordResult.keywords;
+  const { filters, errors } = parseMemeFilters({ keyword: params.keyword, topic: params.topic, page: params.page }, keywords);
 
   return (
     <>
@@ -25,8 +28,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Mem
       <MemeFeedShell>
         <section aria-labelledby="feed-title">
           <h1 id="feed-title" className="sr-only">Latest memes</h1>
-          <MemeBrowser filters={filters} errors={errors} showFilters={false} browsePath="/">
-            <CaptionFeed canVote={!!user} filters={filters} layout="grid" browsePath="/" />
+          <MemeBrowser filters={filters} errors={errors} keywords={keywords} keywordError={keywordResult.error} showFilters={false} browsePath="/">
+            <CaptionFeed canVote={!!user} filters={filters} keywords={keywords} layout="grid" browsePath="/" />
           </MemeBrowser>
           <GenerateCaptionButton floatingOnly canGenerate={!!user} />
         </section>

@@ -9,7 +9,6 @@ type AccountMenuProps = {
   name: string;
   email: string;
   isAdmin: boolean;
-  adminUrl?: string;
 };
 
 const themeOptions: { value: Theme; label: string }[] = [
@@ -27,7 +26,7 @@ function PersonIcon() {
   );
 }
 
-export default function AccountMenu({ name, email, isAdmin, adminUrl }: AccountMenuProps) {
+export default function AccountMenu({ name, email, isAdmin }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const theme = useSyncExternalStore(subscribeToTheme, getThemeSnapshot, () => "system");
@@ -87,15 +86,6 @@ export default function AccountMenu({ name, email, isAdmin, adminUrl }: AccountM
           </div>
 
           <div className="p-2">
-            {adminUrl && (
-              <a
-                href={adminUrl}
-                onClick={() => setOpen(false)}
-                className="flex min-h-14 items-center px-3 text-lg font-semibold transition-colors hover:bg-[var(--menu-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-strong)]"
-              >
-                Admin dashboard
-              </a>
-            )}
             <Link
               href="/profile"
               onClick={() => setOpen(false)}

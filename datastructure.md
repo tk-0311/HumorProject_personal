@@ -19,7 +19,7 @@ This is the community app and public caption feed. Its caption surface is `humor
 | Area | Data and operations |
 | --- | --- |
 | Signup/profile | Supabase Auth, `profiles`, `is_signup_email_allowed`, `get_my_profile_details`, and `profile-photos` Storage. Private profile details must be read through their protected contract rather than a public projection. |
-| Feed/favorites | Public projections of `ai_generations`, `ranked_caption_feed`, `caption_vote_counts`, and the signed-in user's `caption_votes`. |
+| Feed/favorites | Public projections of `ai_generations`, `ranked_caption_feed`, `caption_vote_counts`, and the signed-in user's `caption_votes`. Feeds append twelve-item batches through the read-only contract below. |
 | Votes | Composite key `(user_id, generation_id)`; `value = 1` or `-1`. Never write a derived aggregate count. |
 | Discussion | `caption_comments`, `caption_comment_likes`, and `caption_comment_like_counts`; newest-first batches of ten using the `(created_at, id)` cursor described below. |
 | Generate/publish | `claim_caption_attempt`, configured canonical chain through the signed Prompt Studio API, `save_caption_draft`, and owner-only `publish_caption_choice`. |
@@ -30,6 +30,12 @@ This is the community app and public caption feed. Its caption surface is `humor
 Source entry points: [caption actions](app/captions/actions.ts), [feed](app/components/CaptionFeed.tsx), [generation/publication](app/new/actions.ts), [profile actions](app/profile/actions.ts), [signup checks](lib/auth/signup-policy.ts), [model types](lib/ai/model-types.ts), [saved images](lib/storage/saved-images.ts), [base database SQL](database), and [migrations](supabase/migrations).
 
 The SQL under `database/` and older migrations includes historical draft-publication behavior. The live schema below includes later Studio migrations that consume published drafts and retain private receipts; do not infer current behavior from the oldest script alone.
+
+## Appending meme feed batches — application source
+
+Prepared on **2026-12-09**: the home and meme feeds render twelve initial cards, then append further batches through `getMoreCaptionFeed({filters, offset, prioritizeRecentLikes})`. A shared query loader returns `{items, hasMore, nextOffset, canVote}` with at most twelve enriched image-caption pairs and an internal lookahead row. The server validates filters/offsets, rechecks active keyword selections, and derives vote access from the caller's authenticated session. It preserves existing topic/style/date filters and keyword OR matching. `nextOffset` advances by source rows consumed, including keyword IDs whose captions disappear between reads.
+
+The client retains previously loaded cards and their reaction/modal state, removes duplicate caption IDs, restores the reading position after appending, and restarts the collection when filters or refreshed initial results change. Errors retain existing cards and the continuation offset for Retry. The legacy ranked RPC retains its existing database result limit; home and meme browsing use the regular filtered feed. No database function, grant, policy, migration, or stored record was changed. Verification uses mocked reads and browser actions.
 
 ## Comment popup pagination — application source
 

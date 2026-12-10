@@ -83,7 +83,6 @@ export function parseMemeFilters(params: MemeSearchParams, catalog: readonly Mem
 
 export function memeHref(filters: MemeFilters, browsePath: MemeBrowsePath = '/meme'): string {
   const params = new URLSearchParams();
-  if (browsePath === '/') params.set('view', 'feed');
   for (const keywordId of filters.keywords) params.append('keyword', keywordId);
   if (filters.topic !== 'all') params.set('topic', filters.topic);
   if (filters.style !== 'all') params.set('style', filters.style);

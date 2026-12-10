@@ -44,9 +44,9 @@ test('inactive, stale, and malformed keyword IDs are dropped instead of reaching
 
 test('home topic navigation, clearing and pagination stay on the home feed', () => {
   const { filters } = parseMemeFilters({ topic: 'coffee', page: '2' });
-  assert.equal(memeHref(filters, '/'), '/?view=feed&topic=coffee&page=2');
-  assert.equal(memeHref({ ...filters, page: 1 }, '/'), '/?view=feed&topic=coffee');
-  assert.equal(memeHref({ ...filters, topic: 'all', page: 1 }, '/'), '/?view=feed');
+  assert.equal(memeHref(filters, '/'), '/?topic=coffee&page=2');
+  assert.equal(memeHref({ ...filters, page: 1 }, '/'), '/?topic=coffee');
+  assert.equal(memeHref({ ...filters, topic: 'all', page: 1 }, '/'), '/');
   assert.equal(memeHref(filters), '/meme?topic=coffee&page=2');
 });
 

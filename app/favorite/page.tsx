@@ -32,7 +32,7 @@ export default async function FavoritePage() {
         <main className="min-h-[calc(100svh-85px)] bg-[var(--background)] px-5 py-12 text-[var(--foreground)] sm:min-h-[calc(100svh-104px)]">
           <section className="app-surface mx-auto max-w-xl rounded-2xl border border-[var(--border)] p-8 text-center">
             <h1 className="text-3xl font-extrabold">Your liked memes</h1>
-            <p className="my-4 text-[var(--muted)]">Log in to see the memes you’ve voted “↑ Funny”.</p>
+            <p className="my-4 text-[var(--muted)]">Log in to see the memes you’ve liked.</p>
             <Link href="/login" className="inline-flex min-h-12 items-center rounded-lg bg-[var(--foreground)] px-6 font-bold text-[var(--background)]">Log in</Link>
           </section>
         </main>
@@ -107,7 +107,7 @@ export default async function FavoritePage() {
         <header className="mb-8">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">Your collection</p>
           <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Liked memes</h1>
-          <p className="mt-2 text-[var(--muted)]">Memes you’ve voted “↑ Funny”. Remove your upvote to take one off this list.</p>
+          <p className="mt-2 text-[var(--muted)]">Memes you’ve liked. Tap the thumbs-up button again to take one off this list.</p>
         </header>
         {loadError && <p role="status" className="mb-5 rounded-lg border border-[var(--border)] p-4">Some liked captions couldn’t be loaded. Please refresh to try again.</p>}
         {(!loadError || likedCaptions.length > 0) && <LikedCaptionsList initialCaptions={likedCaptions} />}

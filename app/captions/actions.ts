@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { parseVote } from '@/lib/ai/captions';
 import { recordTelemetry } from '@/lib/telemetry';
+import { COMMENT_PAGE_SIZE, commentCursorFilter, commentPage, parseCommentCursor, type CommentCursor } from '@/lib/comment-pagination';
 export async function voteCaption(id: string, value: number): Promise<{ error: string; likes?: number; dislikes?: number; value?: number }> {
   const startedAt = Date.now();
   const finish = async (result: { error: string; likes?: number; dislikes?: number; value?: number }, success: boolean, errorCategory?: string) => {
@@ -39,7 +40,6 @@ export type CaptionComment = {
 type CaptionCommentRow = Omit<CaptionComment, 'likes' | 'likedByMe'>;
 type CaptionCommentLikeCount = { comment_id: string; likes: number };
 
-const captionCommentPageSize = 50;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function finishCommentTelemetry<T>(route: string, startedAt: number, result: T, success: boolean, errorCategory?: string): Promise<T> {
@@ -59,25 +59,28 @@ function commentHeartDatabaseError(code: string): string {
 
 export async function getCaptionComments(
   generationId: string,
-  offset = 0,
-): Promise<{ comments?: CaptionComment[]; hasMore?: boolean; error?: string }> {
+  before: CommentCursor | null = null,
+): Promise<{ comments?: CaptionComment[]; hasMore?: boolean; nextCursor?: CommentCursor | null; error?: string }> {
   const startedAt = Date.now();
-  if (typeof generationId !== 'string' || !uuidPattern.test(generationId) || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+  const cursor = parseCommentCursor(before);
+  if (typeof generationId !== 'string' || !uuidPattern.test(generationId) || cursor === undefined) {
     return finishCommentTelemetry('comments.list', startedAt, { error: 'Invalid comment request.' }, false, 'validation');
   }
 
   const supabase = createClient(await cookies());
-  const { data, error } = await supabase
+  let query = supabase
     .from('caption_comments')
     .select('id,generation_id,content,created_at')
     .eq('generation_id', generationId)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(offset, offset + captionCommentPageSize);
+    .limit(COMMENT_PAGE_SIZE + 1);
+  if (cursor) query = query.or(commentCursorFilter(cursor));
+  const { data, error } = await query;
 
   if (error) return finishCommentTelemetry('comments.list', startedAt, { error: 'Comments could not be loaded. Please try again.' }, false, 'database');
-  const comments = (data ?? []) as CaptionCommentRow[];
-  if (!comments.length) return finishCommentTelemetry('comments.list', startedAt, { comments: [], hasMore: false }, true);
+  const { comments, hasMore, nextCursor } = commentPage((data ?? []) as CaptionCommentRow[]);
+  if (!comments.length) return finishCommentTelemetry('comments.list', startedAt, { comments: [], hasMore: false, nextCursor: null }, true);
 
   const commentIds = comments.map((comment) => comment.id);
   const [{ data: userResult }, { data: counts, error: countError }] = await Promise.all([
@@ -102,7 +105,7 @@ export async function getCaptionComments(
     likes: countMap.get(comment.id) ?? 0,
     likedByMe: likedCommentIds.has(comment.id),
   }));
-  return finishCommentTelemetry('comments.list', startedAt, { comments: enrichedComments.slice(0, captionCommentPageSize), hasMore: comments.length > captionCommentPageSize }, true);
+  return finishCommentTelemetry('comments.list', startedAt, { comments: enrichedComments, hasMore, nextCursor }, true);
 }
 
 export async function addCaptionComment(

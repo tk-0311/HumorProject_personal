@@ -82,7 +82,7 @@ export default async function CaptionFeed({ canVote, prioritizeRecentLikes = fal
   const ids = captions.map(c => c.id);
   const { data: scores, error: scoreError } = await supabase.rpc('caption_vote_counts', { generation_ids: ids });
   const { data: votes, error: voteError } = canVote ? await supabase.from('caption_votes').select('generation_id,value').in('generation_id',ids) : { data: [], error: null };
-  if (scoreError || voteError) return <p role="status">Voting information could not be loaded. Please refresh before rating.</p>;
+  if (scoreError || voteError) return <p role="status">Likes could not be loaded. Please refresh before liking a meme.</p>;
   const countMap = new Map<string, { likes: number; dislikes: number }>((scores ?? []).map((r: {generation_id:string;likes:number;dislikes:number}) => [r.generation_id, { likes: Number(r.likes), dislikes: Number(r.dislikes) }]));
   const voteMap = new Map<string,number>((votes ?? []).map((r: {generation_id:string;value:number}) => [r.generation_id,r.value]));
   const keywordLabels = filters?.keywords.map(id => keywords.find(keyword => keyword.id === id)?.name).filter((label): label is string => !!label) ?? [];

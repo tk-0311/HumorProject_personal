@@ -11,9 +11,12 @@ import { generateWithChain } from '@/lib/ai/generate-captions';
 import { ProviderError } from '@/lib/ai/ai-provider';
 import { ChainFailure, type ChainFailureContext } from '@/lib/ai/chain-diagnostics';
 import { recordTelemetry } from '@/lib/telemetry';
+import { publishWithKeywords } from '@/lib/ai/publish-with-keywords';
+import { getCaptionImageDescription, saveCaptionImageDescription } from '@/lib/ai/caption-image-descriptions';
+import { imageFingerprint } from '@/lib/storage/image-deduplication';
 
 
-export type CaptionOptionsState = { error: string; draftId: string; captions: string[] };
+export type CaptionOptionsState = { error: string; warning?: string; draftId: string; captions: string[] };
 export async function generateCaptionOptions(form: FormData): Promise<CaptionOptionsState> {
   const startedAt = Date.now();
   let telemetryRecorded = false;
@@ -35,6 +38,14 @@ export async function generateCaptionOptions(form: FormData): Promise<CaptionOpt
   try { photo = await resolveImageInput(supabase, form); }
   catch (error) { return failure((error as Error).message); }
   const imageBytes = Buffer.from(photo.bytes);
+  let imageHash: string;
+  let cachedImageDescription: string | null;
+  try {
+    imageHash = await imageFingerprint(imageBytes);
+    cachedImageDescription = await getCaptionImageDescription(supabase, imageHash);
+  } catch (error) {
+    return failure((error as Error).message, 'image_description_cache');
+  }
   telemetryContext = { surface: 'humor_project', phase: 'chain_configuration' };
   const { data: allowed, error: limitError } = await supabase.rpc('claim_caption_attempt');
   if (limitError) return failure('Could not check your generation allowance. Please try again.');
@@ -45,11 +56,15 @@ export async function generateCaptionOptions(form: FormData): Promise<CaptionOpt
   const prompt = `Caption chain: ${promptChain.steps.map(step => step.title).join(' → ')}`;
   let captions: string[];
   let modelUsed: string;
+  let imageDescription: string | null = null;
   try {
     const result = await generateWithChain(supabase, promptChain, 'all',
       { mimeType: photo.mime, base64: imageBytes.toString('base64') },
-      (model, status) => { telemetryModel = model; telemetryProviderStatus = status; });
+      imageHash,
+      (model, status) => { telemetryModel = model; telemetryProviderStatus = status; },
+      cachedImageDescription ?? undefined);
     captions = result.captions; modelUsed = result.model;
+    imageDescription = result.imageDescription;
   } catch (error) {
     if (error instanceof ChainFailure) {
       telemetryContext = { ...error.context, surface: 'humor_project' };
@@ -65,6 +80,15 @@ export async function generateCaptionOptions(form: FormData): Promise<CaptionOpt
   let imagePath: string;
   try { imagePath = photo.path ?? (await uploadUniqueImage(supabase, { bucket: CAPTION_IMAGE_BUCKET, userId: user.id, bytes: imageBytes, contentType: photo.mime })).path; }
   catch { return failure('Your photo could not be checked or saved. Please try again.'); }
+  let warning = '';
+  try {
+    if (imageDescription && !await saveCaptionImageDescription(supabase, imageHash, imagePath, imageDescription)) {
+      warning = 'Your captions are ready, but this photo description could not be cached.';
+    }
+  } catch (error) {
+    console.error('[caption-image-description] Cache write failed:', (error as { code?: string }).code ?? 'unknown');
+    warning = 'Your captions are ready, but the photo description could not be saved for reuse.';
+  }
   telemetryContext = { surface: 'humor_project', phase: 'draft_save' };
   // Options, prompt, and image stay private until the owner chooses a caption.
   const { data, error } = await supabase.rpc('save_caption_draft',{p_image_path:imagePath,p_prompt:prompt,p_style:'mixed',p_model:modelUsed,p_captions:captions});
@@ -75,7 +99,7 @@ export async function generateCaptionOptions(form: FormData): Promise<CaptionOpt
       ? 'You’ve generated your 10 caption sets for today. Come back tomorrow (UTC).'
       : 'Your caption options could not be saved. Please try again.');
   }
-  return finish({ error: '', draftId: data as string, captions }, true);
+  return finish({ error: '', warning, draftId: data as string, captions }, true);
 }
 
 export async function publishCaptionChoice(draftId: string, index: number): Promise<{ error: string; id: string }> {
@@ -88,9 +112,9 @@ export async function publishCaptionChoice(draftId: string, index: number): Prom
   const supabase = createClient(await cookies());
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return finish({ error: 'Please log in before publishing.', id: '' }, false, 'authentication');
-  // Atomic owner check + row lock + insert. A repeated request returns the same post.
-  const { data: id, error } = await supabase.rpc('publish_caption_choice', { draft_id: draftId, choice_index: index });
-  if (error || !id) return finish({ error: 'Your caption could not be published. Please try again.', id: '' }, false, 'database');
+  let id: string;
+  try { id = await publishWithKeywords(supabase, draftId, index); }
+  catch { return finish({ error: 'Your caption could not be confirmed with keywords. Please retry publishing.', id: '' }, false, 'publication'); }
   revalidatePath('/'); revalidatePath('/captions'); revalidatePath('/meme');
   return finish({ error: '', id }, true);
 }

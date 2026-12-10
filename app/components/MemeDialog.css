@@ -1,0 +1,74 @@
+.meme-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(640px, calc(100% - 32px));
+  max-height: 85dvh;
+  margin: auto;
+  padding: 24px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--foreground);
+  box-shadow: 0 16px 60px rgb(0 0 0 / 0.2);
+}
+
+.meme-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.meme-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.meme-dialog-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.meme-dialog-content {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: 36dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.meme-dialog-comments {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: min(220px, 35dvh);
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 480px) {
+  .meme-dialog {
+    width: calc(100% - 24px);
+    max-height: 90dvh;
+    padding: 18px;
+  }
+}
+
+@media (max-height: 500px) {
+  .meme-dialog {
+    max-height: 96dvh;
+    padding: 12px;
+  }
+
+  .meme-dialog-content {
+    max-height: 20dvh;
+  }
+
+  .meme-dialog-comments {
+    min-height: 0;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}

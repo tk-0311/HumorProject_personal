@@ -21,15 +21,27 @@ This is the community app and public caption feed. Its caption surface is `humor
 | Signup/profile | Supabase Auth, `profiles`, `is_signup_email_allowed`, `get_my_profile_details`, and `profile-photos` Storage. Private profile details must be read through their protected contract rather than a public projection. |
 | Feed/favorites | Public projections of `ai_generations`, `ranked_caption_feed`, `caption_vote_counts`, and the signed-in user's `caption_votes`. |
 | Votes | Composite key `(user_id, generation_id)`; `value = 1` or `-1`. Never write a derived aggregate count. |
-| Discussion | `caption_comments`, `caption_comment_likes`, and `caption_comment_like_counts`. |
+| Discussion | `caption_comments`, `caption_comment_likes`, and `caption_comment_like_counts`; newest-first batches of ten using the `(created_at, id)` cursor described below. |
 | Generate/publish | `claim_caption_attempt`, configured canonical chain through the signed Prompt Studio API, `save_caption_draft`, and owner-only `publish_caption_choice`. |
-| Images | `caption-images`, `get_saved_image`/`list_saved_images`, and shared byte-based upload duplicate prevention. Shared references protect images used elsewhere. The 16 mock template objects uploaded on 2026-12-01 remain unlinked; no community caption image paths were changed. |
+| Images | `caption-images`, `get_saved_image`/`list_saved_images`, shared byte-based upload duplicate prevention, and the proposed `caption_image_descriptions` hash cache. Shared references protect images used elsewhere. |
 | Shared keywords | Admin-only catalog and published-pair assignments; this app reads them through live read-only RPCs, never through direct keyword-table access. `personal_keyword_caption_feed` returns `{id: string}[]`; extract IDs before fetching captions. |
 | Models/telemetry | Shared `ai_models`/`ai_model_defaults` and `record_app_telemetry_v3`. |
 
 Source entry points: [caption actions](app/captions/actions.ts), [feed](app/components/CaptionFeed.tsx), [generation/publication](app/new/actions.ts), [profile actions](app/profile/actions.ts), [signup checks](lib/auth/signup-policy.ts), [model types](lib/ai/model-types.ts), [saved images](lib/storage/saved-images.ts), [base database SQL](database), and [migrations](supabase/migrations).
 
 The SQL under `database/` and older migrations includes historical draft-publication behavior. The live schema below includes later Studio migrations that consume published drafts and retain private receipts; do not infer current behavior from the oldest script alone.
+
+## Comment popup pagination — application source
+
+Prepared on **2026-12-09**: clicking a meme opens its comments in a centered, bounded popup. `getCaptionComments(generationId, before)` reads the existing tables with the caller's session and returns `{comments, hasMore, nextCursor}`. `comments` contains at most ten items; `before`/`nextCursor` is null or `{createdAt, id}`. Pages sort by `created_at DESC, id DESC`; the cursor preserves the original timestamp, including PostgreSQL microseconds. The query uses one internal lookahead row to determine whether another page exists and enriches only the ten returned comments with heart counts and the caller's own heart state.
+
+The client appends older pages in its independent comments scroll area, deduplicates by comment ID, and keeps the pagination cursor independent of locally posted comments. Loading failures retain existing comments and require an explicit retry. Comment creation, heart mutations, and authenticated access retain their existing contracts. This is an application-code change with mocked verification; no migration, live database mutation, or fixture-writing database test was executed. The historical shared database snapshot below is not re-audited by this work.
+
+## Image-description cache — prepared, not applied
+
+Prepared on **2026-12-08** for shared project `apbmaxmpvkaltywewlsh` after the user requested global description reuse across Personal, Admin, and Prompt Studio. The user's scope is future use only; no backfill is requested. [Migration `20261208120042_caption_image_descriptions`](supabase/migrations/20261208120042_caption_image_descriptions.sql) is **unapplied**, and no database writes or live verification were performed.
+
+The proposed `public.caption_image_descriptions` table stores one description per SHA-256 hash, with RLS-protected reads for users who can access a matching image object and inserts limited to the image owner or Admin. There are no update/delete grants; duplicate concurrent writes keep the first description. Personal looks up the description before caption generation, reuses it through the signed Prompt Studio service, and saves the first-run description after storing the image. Existing images are handled on first future use; no AI backfill occurs. Only content-addressed image paths are eligible for persistence. The live snapshot below remains unchanged until this migration is explicitly approved and applied.
 
 ## Shared Admin keyword storage — applied; Personal browse migration proposed, not applied
 
@@ -58,6 +70,19 @@ The Admin source also adds a CSRF-protected endpoint to invoke the RPC with the 
 This supersedes the earlier notes describing Personal browsing as unapplied. Read-only inspection of production project `apbmaxmpvkaltywewlsh` confirmed live `personal_list_meme_keywords()` and `personal_keyword_caption_feed(uuid[], text, text, timestamptz, timestamptz, integer, integer)` definitions matching the prepared `20261201151521_personal_keyword_browse.sql` contract. Both are STABLE SECURITY DEFINER functions with an empty search path and execution grants for `anon` and `authenticated`. The search returns `TABLE(id uuid)`, serialized as `{id: string}[]`, rather than a UUID array. The prepared migration is absent from migration history, so its application date and change provenance remain unverified.
 
 Personal's app code now extracts the row IDs before its existing public caption fetch. A read-only public-client check loaded eight active keywords and retrieved all six matching captions for one assigned keyword. No database changes were authorized or executed in this task. The historical shared snapshot below was not re-audited in full and retains its original verification date.
+
+## Automatic keywords on publication — prepared, not live
+
+Prepared **2026-12-08** for shared production project `apbmaxmpvkaltywewlsh` in response to the user's request to implement automatic tagging in Personal and Admin. [Migration `20261208111930_automatic_meme_keywords`](supabase/migrations/20261208111930_automatic_meme_keywords.sql) is **unapplied**; the task authorizes app-code implementation, not database execution. No data backfill, database mutations, or fixture-writing database tests were performed.
+
+- Personal's server action reads `personal_meme_publication_context(p_draft_id, p_choice_index)`, an owner-only context/receipt RPC. Previously published drafts return the existing generation ID immediately; pending drafts return only the selected caption and saved image path.
+- It downloads the saved image with the user's JWT, validates the image bytes, and calls Prompt Studio's signed `/api/v1/meme-keywords` endpoint. The existing caption/draft string-array format is unchanged.
+- `meme_keyword_catalog_for_generation()` exposes only active catalog IDs, names, and definitions to authenticated callers, with a 500-row bound. Studio returns zero to four distinct known IDs; malformed results or model failures stop publication and permit retry. Empty catalogs/no-match results may legitimately yield zero assignments.
+- `publish_caption_choice_with_keywords(draft_id, choice_index, p_keyword_ids, p_expected_caption, p_expected_image_path)` validates the current active IDs and atomically publishes with `source = 'ai'` assignments for a newly created generation. It checks the classified caption/image snapshot under the draft lock and rejects a changed draft with `40001`. It retains original ownership, duplicate protection, receipt, and draft-consumption semantics. Reused generations and receipt retries never modify assignments, including Admin corrections that removed every tag.
+
+The migration adds protected functions and execution grants without direct keyword-table grants. A new RLS-protected `private.meme_keyword_attempts` table holds one counter per authenticated user (`user_id` primary key referencing `auth.users` with `ON DELETE CASCADE`, `window_started_at`, and `attempt_count`). The auth-only `claim_meme_keyword_attempt()` RPC atomically caps classification at ten attempts per 60-second window; clients receive no direct counter-table privileges. It is called before any paid classification, and limits/errors stop the request.
+
+Personal must be deployed after the approved migration and Studio endpoint. The shared historical snapshot below remains unchanged; the new function behavior has source review and mocked application tests only until an approved database deployment is verified read-only. Existing live publication functions were inspected read-only during preparation.
 
 <!-- BEGIN SHARED SUPABASE SNAPSHOT -->
 ## Shared Supabase snapshot

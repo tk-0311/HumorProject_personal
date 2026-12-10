@@ -44,7 +44,7 @@ export default function GenerationForm({ onPublished }: { onPublished?: () => vo
     clearOptions();
     const form = new FormData(); if (image) form.set('image', image); else if (savedImage) form.set('savedImageId', savedImage.id);
     generateTransition(async () => {
-      try { const result = await generateCaptionOptions(form); setOptions(result); setError(result.error); }
+      try { const result = await generateCaptionOptions(form); setOptions(result); setError(result.error || result.warning || ''); }
       catch { setError('Could not generate captions. Your photo is still selected—please try again.'); }
       finally { inFlight.current = false; }
     });

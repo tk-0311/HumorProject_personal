@@ -18,7 +18,7 @@ export default function LikedCaptionsList({ initialCaptions }: { initialCaptions
     return (
       <section className="app-surface rounded-2xl border border-[var(--border)] p-6 text-center">
         <h2 className="text-xl font-bold">No liked memes yet</h2>
-        <p className="my-3 text-[var(--muted)]">Tap “↑ Funny” on a meme and it’ll show up here.</p>
+        <p className="my-3 text-[var(--muted)]">Tap the thumbs-up button on a meme and it’ll show up here.</p>
         <Link href="/meme" className="font-bold underline">Browse memes</Link>
       </section>
     );

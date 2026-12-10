@@ -24,16 +24,28 @@ test('gateway sends a signed user session to Prompt Studio and never sends provi
     const request = new Request(String(url), init); const raw = String(init?.body);
     assert.equal(verifyServiceRequest(request, raw, secret), 'test-user-token');
     assert.doesNotMatch(raw, /encrypted_api_key|api_key|GEMINI|Describe the image|test-provider-secret/);
-    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['chain_id', 'image', 'revision', 'style', 'surface', 'version']);
+    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['chain_id', 'image', 'image_hash', 'revision', 'style', 'surface', 'version']);
     return Response.json({ version: 1, accepted: true });
   }) as typeof fetch;
-  const result = await callPromptChain(client, '/api/v1/captions', { surface: 'admin_panel', chain_id: chain.id, revision: chain.revision, style: 'all', image: { mime_type: 'image/png', base64: 'photo' } }, transport);
+  const result = await callPromptChain(client, '/api/v1/captions', { surface: 'admin_panel', chain_id: chain.id, revision: chain.revision, style: 'all', image_hash: 'a'.repeat(64), image: { mime_type: 'image/png', base64: 'photo' } }, transport);
   assert.equal(result.accepted, true);
 });
 test('generation delegates once, validates the result and retains caption order', async t => {
   process.env.AI_MODEL_ENCRYPTION_KEY = secret; const captions = Array.from({ length: 9 }, (_, i) => `Caption ${i + 1}`); let calls = 0;
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { calls++; assert.match(url, /\/api\/v1\/captions$/); assert.equal(JSON.parse(String(init.body)).chain_id, chain.id); return Response.json({ version: 1, chain_id: chain.id, chain_revision: chain.revision, captions, model: 'writer' }); });
-  assert.deepEqual(await generateWithChain(client, chain, 'all', { mimeType: 'image/png', base64: 'photo' }, () => {}), { captions, model: 'writer' }); assert.equal(calls, 1);
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => { calls++; assert.match(url, /\/api\/v1\/captions$/); assert.equal(JSON.parse(String(init.body)).chain_id, chain.id); return Response.json({ version: 1, chain_id: chain.id, chain_revision: chain.revision, captions, model: 'writer', image_description: 'A cat on a desk.' }); });
+  assert.deepEqual(await generateWithChain(client, chain, 'all', { mimeType: 'image/png', base64: 'photo' }, 'a'.repeat(64), () => {}), { captions, model: 'writer', imageDescription: 'A cat on a desk.' }); assert.equal(calls, 1);
+});
+test('cached description is sent instead of image bytes', async t => {
+  process.env.AI_MODEL_ENCRYPTION_KEY = secret;
+  const captions = Array.from({ length: 9 }, (_, i) => `Caption ${i + 1}`);
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.cached_image_description, 'A cat on a desk.');
+    assert.equal('image' in body, false);
+    return Response.json({ version: 1, chain_id: chain.id, chain_revision: chain.revision, captions, model: 'writer', image_description: 'A cat on a desk.' });
+  });
+  const result = await generateWithChain(client, chain, 'all', { mimeType: 'image/png', base64: 'photo' }, 'a'.repeat(64), () => {}, 'A cat on a desk.');
+  assert.equal(result.imageDescription, 'A cat on a desk.');
 });
 test('service failures retain safe step diagnostics and never fall back to a provider', async () => {
   process.env.AI_MODEL_ENCRYPTION_KEY = secret; let calls = 0;

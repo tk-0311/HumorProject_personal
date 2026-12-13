@@ -6,7 +6,9 @@ import { updateVoteCounts } from '@/lib/ai/vote-counts';
 import { mockMemeImageUrl } from '@/lib/ai/mock-meme-images';
 import CaptionComments from './CaptionComments';
 import MemeDialog from './MemeDialog';
-export type Caption = { id: string; situation: string; caption: string; style: string; created_at: string; image_path?: string | null };
+import EventSourceFooter from './EventSourceFooter';
+import ReportContentButton from './ReportContentButton';
+export type Caption = { id: string; situation: string; caption: string; style: string; created_at: string; image_path?: string | null; event_sources?: { title: string; url: string }[] };
 
 function ThumbIcon({ filled, down = false }: { filled: boolean; down?: boolean }) {
   return (
@@ -86,9 +88,10 @@ export default function CaptionCard({ caption, likes, dislikes, myVote, canVote,
         </button> : imageFallback}
       </div>}
       <h3 className={`mt-5 mb-4 whitespace-pre-wrap break-words font-semibold leading-relaxed ${compact ? 'text-lg' : 'text-2xl'}`}><button type="button" aria-label="Open meme and comments" aria-haspopup="dialog" onClick={() => setDetailsOpen(true)} className="block w-full cursor-zoom-in rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]">{caption.caption}</button></h3>
+      <EventSourceFooter sources={caption.event_sources} />
       {reactions()}
       {voteError && !detailsOpen && <p role="alert" className="mt-3 text-sm text-[var(--muted)]">{voteError}</p>}
-      <button type="button" aria-haspopup="dialog" onClick={() => setDetailsOpen(true)} className="mt-3 min-h-11 self-start rounded-lg px-2 text-left text-sm text-[var(--muted)] hover:bg-[var(--menu-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]">Comments</button>
+      <div className="mt-3 flex items-center justify-between gap-3"><button type="button" aria-haspopup="dialog" onClick={() => setDetailsOpen(true)} className="min-h-11 self-start rounded-lg px-2 text-left text-sm text-[var(--muted)] hover:bg-[var(--menu-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]">Comments</button><ReportContentButton targetType="meme" targetId={caption.id} canReport={canVote} /></div>
       {detailsOpen && <MemeDialog onClose={() => setDetailsOpen(false)}>
         <header className="meme-dialog-header"><div className="flex flex-wrap gap-3 text-xs text-[var(--muted)]"><span>{mockImage ? 'Mock meme' : 'AI caption'}</span><time dateTime={caption.created_at}>{new Date(caption.created_at).toISOString().slice(0,10)}</time></div><button type="button" aria-label="Close meme" onClick={() => setDetailsOpen(false)} className={reactionClassName}><span aria-hidden="true" className="text-2xl leading-none">×</span></button></header>
         <div className="meme-dialog-content">
@@ -97,7 +100,9 @@ export default function CaptionCard({ caption, likes, dislikes, myVote, canVote,
             <img src={imageUrl} alt={imageAlt} onError={() => setFailedImageUrl(imageUrl!)} className="max-h-[24dvh] w-full object-contain" />
           ) : imageFallback}</div>}
           <h2 className="mt-4 mb-3 whitespace-pre-wrap break-words text-xl font-semibold leading-relaxed">{caption.caption}</h2>
+          <EventSourceFooter sources={caption.event_sources} />
           {reactions(true)}
+          <div className="mt-2 flex justify-end"><ReportContentButton targetType="meme" targetId={caption.id} canReport={canVote} /></div>
           {voteError && <p role="alert" className="mt-3 text-sm text-[var(--muted)]">{voteError}</p>}
         </div>
         <div className="meme-dialog-comments"><h3 className="mb-3 shrink-0 text-base font-bold">Comments</h3><CaptionComments captionId={caption.id} canComment={canVote} embedded initiallyOpen /></div>

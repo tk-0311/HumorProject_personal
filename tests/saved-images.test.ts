@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { getSavedImage, ImageSelectionError, resolveImageInput, savedImageOffset, savedImagesResponse } from '../lib/storage/saved-images';
+import { assertImageInputUnchanged, getSavedImage, ImageSelectionError, resolveImageInput, savedImageOffset, savedImagesResponse } from '../lib/storage/saved-images';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const id = '22222222-2222-4222-8222-222222222222';
 const png = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);
-function fixture({ hidden = false, fail = false, bucket = 'caption-images', size = 12, bytes = png } = {}) {
+function fixture({ hidden = false, fail = false, bucket = 'caption-images', size = 12, bytes = png, changedAfterDownload = false } = {}) {
   let reads = 0, downloads = 0;
   const image = { id, bucket, name: 'another-owner/saved.png', size, mime: 'image/png', updatedAt: '2026-10-28T00:00:00Z', owned: false };
   const client = createClient('https://project.supabase.co', 'test-key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)); const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
-    if (url.pathname === '/rest/v1/rpc/get_saved_image') { reads++; return fail ? Response.json({ message: 'Private failure', code: 'XX000' }, { status: 500 }) : Response.json(hidden ? null : image); }
+    if (url.pathname === '/rest/v1/rpc/get_saved_image') { reads++; return fail ? Response.json({ message: 'Private failure', code: 'XX000' }, { status: 500 }) : Response.json(hidden ? null : changedAfterDownload && downloads ? { ...image, updatedAt: '2026-10-28T00:00:01Z' } : image); }
     if (url.pathname === '/rest/v1/rpc/list_saved_images') {
       reads++; if (fail) return Response.json({ message: 'Private failure', code: 'XX000' }, { status: 500 });
       const all = Array.from({ length: 13 }, (_, i) => ({ ...image, id: `33333333-3333-4333-8333-${String(i).padStart(12,'0')}` })).filter(item => item.id !== body.p_exclude_id);
@@ -47,7 +47,19 @@ test('a stored-image selection resolves authorized bytes and keeps the original 
   const f = fixture(), form = new FormData(); form.set('savedImageId', id);
   const resolved = await resolveImageInput(f.client, form);
   assert.deepEqual(resolved.bytes, png); assert.equal(resolved.path, f.image.name); assert.equal(resolved.mime, 'image/png');
-  assert.deepEqual(f.counts(), { reads: 1, downloads: 1 });
+  assert.equal(resolved.imageId, id); assert.equal(resolved.updatedAt, f.image.updatedAt);
+  assert.deepEqual(f.counts(), { reads: 2, downloads: 1 });
+});
+
+test('saved-image replacement during download or caption generation invalidates the selected version', async () => {
+  const form = new FormData(); form.set('savedImageId', id);
+  await assert.rejects(resolveImageInput(fixture({ changedAfterDownload: true }).client, form), (error: unknown) => error instanceof ImageSelectionError && error.status === 409);
+  const f = fixture(), resolved = await resolveImageInput(f.client, form);
+  f.image.updatedAt = '2026-10-28T00:00:00.000001Z';
+  await assert.rejects(assertImageInputUnchanged(f.client, resolved), /saved image changed/);
+  // PostgreSQL timestamps can differ below JavaScript's millisecond precision.
+  assert.equal(Date.parse(f.image.updatedAt), Date.parse(resolved.updatedAt!));
+  await assertImageInputUnchanged(f.client, { path: null, mime: 'image/png' });
 });
 
 test('uploads and saved selections are exclusive, and hidden or malformed stored-image IDs fail closed', async () => {

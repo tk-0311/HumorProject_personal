@@ -137,7 +137,7 @@ function actionHarness(initialRows: CommentRow[], options: { signedIn?: boolean;
     'next/headers': { cookies: async () => ({}) },
     '@/utils/supabase/server': { createClient: () => { clientCalls++; return client; } },
     '@/lib/ai/captions': { parseVote: () => { throw new Error('Unexpected vote action'); } },
-    '@/lib/telemetry': { recordTelemetry: async (event: TelemetryEvent) => { events.push(event); } },
+    '@/lib/telemetry': { measurePersonalAction: async (_route: string, execute: () => Promise<unknown>) => execute(), recordTelemetry: async (event: TelemetryEvent) => { events.push(event); } },
     '@/lib/comment-pagination': pagination,
   };
   const actionModule = { exports: {} as { getCaptionComments: typeof getCaptionComments } };

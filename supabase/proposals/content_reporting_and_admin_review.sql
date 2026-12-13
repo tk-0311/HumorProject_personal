@@ -1,0 +1,6 @@
+-- Historical proposal: applied and verified 2026-12-13.
+-- Production project: apbmaxmpvkaltywewlsh.
+-- Canonical migration: ../migrations/20261213092349_content_reporting_and_admin_review.sql
+-- Reviewed/applied SQL SHA256 before provenance-header update:
+-- 7562d61bb3e32a884d236a95eecf882918a7815abf6037748192da68051f6317
+-- This pointer intentionally contains no executable SQL. Do not reapply the migration.

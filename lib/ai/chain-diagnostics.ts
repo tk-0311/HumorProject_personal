@@ -27,7 +27,7 @@ export function stepFailure(
   return new ChainFailure(message, { phase, stepId: step?.id, stepIndex: index + 1,
     stepCount: chain.steps.length, stepPosition: (step?.position ?? index) + 1,
     stepTitle: step?.title, provider: model?.provider, includeImage: step?.include_image,
-    ...(startedAt === undefined ? {} : { stepDurationMs: Math.min(120000, Math.max(0, Date.now() - startedAt)) }),
+    ...(startedAt === undefined ? {} : { stepDurationMs: Math.min(3600000, Math.max(0, Date.now() - startedAt)) }),
   }, model?.model_id, status);
 }
 

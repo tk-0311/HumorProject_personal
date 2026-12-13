@@ -1,0 +1,23 @@
+.content-report-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:4px 8px;border-radius:6px;background:transparent;color:var(--muted);font-size:12px;line-height:20px}
+.content-report-trigger:hover{background:var(--menu-hover)}
+.content-report-trigger:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+.content-report-dialog{width:min(460px,calc(100vw - 32px));max-height:85dvh;overflow:auto;border:1px solid var(--border);border-radius:16px;padding:24px;color:var(--foreground);background:var(--surface-raised,var(--background));box-shadow:0 20px 80px #0003}
+.content-report-dialog::backdrop{background:#10181080}
+.content-report-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.content-report-heading h2{font-size:20px;font-weight:700;line-height:28px;margin:0}
+.content-report-close{min-width:36px;min-height:36px;border-radius:6px;background:transparent;color:var(--muted);font-size:26px;line-height:1}
+.content-report-close:hover{background:var(--menu-hover)}
+.content-report-intro{font-size:14px;line-height:22px;color:var(--muted);margin:0 0 18px}
+.content-report-form{display:grid;gap:15px}
+.content-report-field{display:grid;gap:6px;font-size:14px;font-weight:600}
+.content-report-field select,.content-report-field textarea{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--background);color:var(--foreground);padding:10px 12px;font:inherit;font-weight:400}
+.content-report-field textarea{resize:vertical;min-height:100px;max-height:200px}
+.content-report-count{font-size:12px;color:var(--muted);text-align:right;margin-top:-10px}
+.content-report-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.content-report-actions button{min-height:44px;padding:8px 16px;border-radius:8px;font-size:14px;font-weight:600;border:1px solid var(--border)}
+.content-report-actions button[type=submit]{background:var(--foreground);color:var(--background)}
+.content-report-dialog button:focus-visible,.content-report-field select:focus-visible,.content-report-field textarea:focus-visible{outline:2px solid var(--accent-strong);outline-offset:3px}
+.content-report-dialog button:disabled{opacity:.6;cursor:wait}
+.content-report-error{font-size:14px;line-height:22px;color:#a33b2c;margin:0}
+.content-report-success{font-size:14px;line-height:23px;margin:0 0 18px}
+@media(pointer:coarse){.content-report-trigger,.content-report-close{min-height:44px;min-width:44px}}

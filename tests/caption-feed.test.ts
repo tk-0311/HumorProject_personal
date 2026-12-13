@@ -26,6 +26,9 @@ type MockOptions = {
   authError?: boolean;
   fail?: 'captions' | 'keywords' | 'catalog' | 'counts' | 'votes' | 'ranked';
   rankedMissing?: boolean;
+  eventSources?: unknown;
+  eventSourcesMissing?: boolean;
+  eventSourcesFailure?: boolean;
 };
 
 function mockClient(options: MockOptions = {}) {
@@ -69,6 +72,11 @@ function mockClient(options: MockOptions = {}) {
         const ids = body?.generation_ids as string[];
         assert.ok(ids.length <= 12, 'the lookahead must never reach enrichment');
         return Response.json(ids.map(generation_id => ({ generation_id, likes: '5', dislikes: '2' })));
+      }
+      if (url.pathname === '/rest/v1/rpc/published_event_sources') {
+        if (options.eventSourcesMissing) return error('PGRST202');
+        if (options.eventSourcesFailure) return error();
+        return Response.json(options.eventSources ?? []);
       }
       assert.equal(url.pathname, '/rest/v1/caption_votes', 'unexpected network destination');
       if (options.fail === 'votes') return error();
@@ -232,6 +240,7 @@ function actionHarness(options: MockOptions = {}) {
     '@/utils/supabase/server': { createClient: () => { clientCalls++; return mock.client; } },
     '@/lib/caption-feed': feed,
     '@/lib/meme-keywords': memeKeywords,
+    '@/lib/telemetry': { measurePersonalAction: async (_route: string, execute: () => Promise<unknown>) => execute(), skipActionTelemetry: () => {} },
   };
   const actionModule = { exports: {} as { getMoreCaptionFeed: typeof getMoreCaptionFeed } };
   new Function('require', 'module', 'exports', actionCode)((name: string) => {
@@ -277,5 +286,55 @@ test('the action revalidates selected keywords and never broadens stale selectio
     assert.equal(result.nextOffset, 12);
     assert.deepEqual(result.items, []);
     assert.equal(mock.requests.length, 1, 'stale/failed catalog validation must stop before querying captions');
+  }
+});
+
+test('published event details follow every visible feed mode without extending the joke or exposing source facts', async () => {
+  const first = { generation_id: id(1), title: 'Campus event one', url: 'https://events.columbia.edu/cal/event/one?guid=one' };
+  const second = { generation_id: id(1), title: 'Campus event two', url: 'https://events.columbia.edu/cal/event/two?guid=two' };
+  const shared = { ...first, generation_id: id(2) };
+  for (const mode of [
+    { offset: 0 },
+    { offset: 12 },
+    { offset: 0, prioritizeRecentLikes: true },
+    { offset: 0, filters: filters({ keywords: [keywordId] }) },
+    { offset: 0, captionId: id(1) },
+  ]) {
+    const detail = 'captionId' in mode;
+    const mock = mockClient({ eventSources: detail ? [first, second] : [first, second, shared] });
+    const result = await loadCaptionFeedBatch(mock.client, mode, true);
+    assert.equal(result.error, undefined); assert.equal(result.eventDetailsError, undefined);
+    const one = result.items.find(item => item.caption.id === id(1))!;
+    assert.deepEqual(one.caption.event_sources, [{ title: first.title, url: first.url }, { title: second.title, url: second.url }]);
+    assert.equal(one.caption.caption, caption(1).caption); assert.equal(one.caption.situation, caption(1).situation);
+    assert.equal(one.likes, 5); assert.equal(one.dislikes, 2); assert.equal(one.myVote, -1);
+    if (!detail) assert.deepEqual(result.items.find(item => item.caption.id === id(2))?.caption.event_sources, [{ title: first.title, url: first.url }]);
+    const attribution = mock.requests.filter(request => request.url.pathname.endsWith('/published_event_sources'));
+    assert.equal(attribution.length, 1);
+    assert.deepEqual(attribution[0].body, { p_generation_ids: result.items.map(item => item.caption.id) });
+    assert.ok(!JSON.stringify(attribution[0].body).includes(id(13)), 'the lookahead never requests attribution');
+    assert.ok(result.items.every(item => !('prompt' in item.caption) && !('source_snapshot' in item.caption)));
+    for (const request of mock.requests.filter(request => request.url.pathname.endsWith('/ai_generations'))) {
+      assert.equal(request.url.searchParams.get('select'), 'id,situation,caption,style,created_at,image_path');
+    }
+  }
+});
+
+test('event detail setup/read failures preserve public captions, votes and the feed cursor', async () => {
+  for (const options of [
+    { eventSourcesMissing: true },
+    { eventSourcesFailure: true },
+    { eventSources: [{ generation_id: id(999), title: 'Unrelated event', url: 'https://events.columbia.edu/cal/event/foreign' }] },
+  ]) {
+    const mock = mockClient(options);
+    const result = await loadCaptionFeedBatch(mock.client, { offset: 12 }, true);
+    assert.equal(result.error, undefined); assert.equal(result.items.length, 12);
+    assert.equal(result.nextOffset, 24); assert.equal(result.hasMore, true); assert.equal(result.canVote, true);
+    assert.equal(result.items[0].likes, 5); assert.equal(result.items[0].myVote, -1);
+    assert.equal(result.items[0].caption.caption, caption(1).caption);
+    assert.ok(result.items.every(item => !item.caption.event_sources?.length));
+    assert.equal(!!result.eventDetailsError, !('eventSourcesMissing' in options));
+    assert.doesNotMatch(result.eventDetailsError ?? '', /Mocked|42501|Unrelated event|private/);
+    assert.ok(mock.requests.every(request => request.method === 'GET' || request.url.pathname.startsWith('/rest/v1/rpc/')));
   }
 });

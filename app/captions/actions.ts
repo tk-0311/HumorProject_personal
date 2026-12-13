@@ -2,12 +2,12 @@
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { parseVote } from '@/lib/ai/captions';
-import { recordTelemetry } from '@/lib/telemetry';
+import { recordTelemetry, measurePersonalAction } from '@/lib/telemetry';
 import { COMMENT_PAGE_SIZE, commentCursorFilter, commentPage, parseCommentCursor, type CommentCursor } from '@/lib/comment-pagination';
-export async function voteCaption(id: string, value: number): Promise<{ error: string; likes?: number; dislikes?: number; value?: number }> {
-  const startedAt = Date.now();
+async function voteCaptionImpl(id: string, value: number): Promise<{ error: string; likes?: number; dislikes?: number; value?: number }> {
+  const startedAt = performance.now();
   const finish = async (result: { error: string; likes?: number; dislikes?: number; value?: number }, success: boolean, errorCategory?: string) => {
-    await recordTelemetry({ route: 'vote.submit', method: 'SERVER_ACTION', success, httpStatus: 200, durationMs: Date.now() - startedAt, errorCategory });
+    await recordTelemetry({ route: 'vote.submit', method: 'SERVER_ACTION', success, httpStatus: 200, durationMs: performance.now() - startedAt, errorCategory });
     return result;
   };
   const input = parseVote(id, value);
@@ -43,7 +43,7 @@ type CaptionCommentLikeCount = { comment_id: string; likes: number };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function finishCommentTelemetry<T>(route: string, startedAt: number, result: T, success: boolean, errorCategory?: string): Promise<T> {
-  await recordTelemetry({ route, method: 'SERVER_ACTION', success, httpStatus: 200, durationMs: Date.now() - startedAt, errorCategory });
+  await recordTelemetry({ route, method: 'SERVER_ACTION', success, httpStatus: 200, durationMs: performance.now() - startedAt, errorCategory });
   return result;
 }
 
@@ -57,11 +57,11 @@ function commentHeartDatabaseError(code: string): string {
   return 'Your reaction could not be saved. Please try again.';
 }
 
-export async function getCaptionComments(
+async function getCaptionCommentsImpl(
   generationId: string,
   before: CommentCursor | null = null,
 ): Promise<{ comments?: CaptionComment[]; hasMore?: boolean; nextCursor?: CommentCursor | null; error?: string }> {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   const cursor = parseCommentCursor(before);
   if (typeof generationId !== 'string' || !uuidPattern.test(generationId) || cursor === undefined) {
     return finishCommentTelemetry('comments.list', startedAt, { error: 'Invalid comment request.' }, false, 'validation');
@@ -108,11 +108,11 @@ export async function getCaptionComments(
   return finishCommentTelemetry('comments.list', startedAt, { comments: enrichedComments, hasMore, nextCursor }, true);
 }
 
-export async function addCaptionComment(
+async function addCaptionCommentImpl(
   generationId: string,
   content: string,
 ): Promise<{ comment?: CaptionComment; error?: string }> {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   if (typeof generationId !== 'string' || !uuidPattern.test(generationId) || typeof content !== 'string') {
     return finishCommentTelemetry('comments.create', startedAt, { error: 'Invalid comment.' }, false, 'validation');
   }
@@ -138,11 +138,11 @@ export async function addCaptionComment(
   return finishCommentTelemetry('comments.create', startedAt, { comment: { ...comment, likes: 0, likedByMe: false } }, true);
 }
 
-export async function setCaptionCommentLike(
+async function setCaptionCommentLikeImpl(
   commentId: string,
   liked: boolean,
 ): Promise<{ liked?: boolean; likes?: number; error?: string }> {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   if (typeof commentId !== 'string' || !uuidPattern.test(commentId) || typeof liked !== 'boolean') {
     return finishCommentTelemetry('comments.like', startedAt, { error: 'Invalid comment reaction.' }, false, 'validation');
   }
@@ -164,4 +164,20 @@ export async function setCaptionCommentLike(
   const { data: counts, error: countError } = await supabase.rpc('caption_comment_like_counts', { comment_ids: [commentId] });
   const likes = countError ? undefined : Number(counts?.[0]?.likes ?? 0);
   return finishCommentTelemetry('comments.like', startedAt, { liked, likes }, true);
+}
+
+export async function voteCaption(id: string, value: number) {
+  return measurePersonalAction('vote.submit', () => voteCaptionImpl(id, value));
+}
+
+export async function getCaptionComments(generationId: string, before: CommentCursor | null = null) {
+  return measurePersonalAction('comments.list', () => getCaptionCommentsImpl(generationId, before));
+}
+
+export async function addCaptionComment(generationId: string, content: string) {
+  return measurePersonalAction('comments.create', () => addCaptionCommentImpl(generationId, content));
+}
+
+export async function setCaptionCommentLike(commentId: string, liked: boolean) {
+  return measurePersonalAction('comments.like', () => setCaptionCommentLikeImpl(commentId, liked));
 }

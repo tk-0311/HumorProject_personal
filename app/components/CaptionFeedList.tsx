@@ -19,7 +19,7 @@ export default function CaptionFeedList(props: CaptionFeedListProps) {
   // Appending does not change this identity or remount existing meme cards.
   const resetKey = JSON.stringify([
     props.filters ?? null, !!props.prioritizeRecentLikes, !!props.isDetail,
-    props.initialBatch.canVote, props.initialBatch.hasMore, props.initialBatch.nextOffset,
+    props.initialBatch.canVote, props.initialBatch.hasMore, props.initialBatch.nextOffset, props.initialBatch.eventDetailsError,
     props.initialBatch.items.map(item => [item.caption, item.likes, item.dislikes, item.myVote, item.imageUrl]),
   ]);
   return <FeedCollection key={resetKey} {...props} />;
@@ -31,6 +31,7 @@ function FeedCollection({ initialBatch, filters, prioritizeRecentLikes = false, 
   const [canVote, setCanVote] = useState(initialBatch.canVote);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [eventDetailsError, setEventDetailsError] = useState(initialBatch.eventDetailsError ?? '');
   const nextOffsetRef = useRef(initialBatch.nextOffset);
   const loadingRef = useRef(false);
   const mountedRef = useRef(false);
@@ -86,6 +87,7 @@ function FeedCollection({ initialBatch, filters, prioritizeRecentLikes = false, 
       setItems(current => [...current, ...additions]);
       setHasMore(batch.hasMore);
       setCanVote(batch.canVote);
+      if (batch.eventDetailsError) setEventDetailsError(batch.eventDetailsError);
     } catch (cause) {
       if (mountedRef.current) setError(cause instanceof Error ? cause.message : 'More memes could not be loaded. Please try again.');
     } finally {
@@ -96,6 +98,7 @@ function FeedCollection({ initialBatch, filters, prioritizeRecentLikes = false, 
 
   return <>
     <p className="mb-4 text-sm text-[var(--muted)]" aria-live="polite">{isDetail ? 'Published caption' : `${items.length} meme${items.length === 1 ? '' : 's'}${matchingLabel ? ` matching ${matchingLabel}` : ' shown'}`}</p>
+    {eventDetailsError && <p role="status" className="mb-4 text-sm text-[var(--muted)]">{eventDetailsError}</p>}
     <div id={gridId} ref={gridRef} className={`[overflow-anchor:none] ${layout === 'grid' ? 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-5'}`}>
       {items.map(item => <CaptionCard key={item.caption.id} caption={item.caption} imageUrl={item.imageUrl} likes={item.likes} dislikes={item.dislikes} myVote={item.myVote} canVote={canVote} compact={layout === 'grid'} />)}
     </div>

@@ -4,6 +4,7 @@ import { captionImageUrl } from './ai/caption-image';
 import { styles } from './ai/captions';
 import { loadKeywordCaptionIds } from './meme-keywords';
 import { memeTopicFilter, memeTopics, validMemeDate, type MemeFilters } from './meme-search';
+import { loadPublishedEventSources } from './published-event-sources';
 
 export const FEED_PAGE_SIZE = 12;
 export const MAX_FEED_OFFSET = (10_000 - 1) * FEED_PAGE_SIZE;
@@ -23,6 +24,7 @@ export type FeedBatch = {
   canVote: boolean;
   error?: string;
   notFound?: boolean;
+  eventDetailsError?: string;
 };
 
 export type MoreCaptionFeedInput = {
@@ -157,9 +159,10 @@ export async function loadCaptionFeedBatch(
   const votes = new Map<string, number>((votesResult.data ?? []).map(
     (vote: { generation_id: string; value: number }) => [vote.generation_id, vote.value],
   ));
+  const events = await loadPublishedEventSources(client, ids);
   return {
     items: captions.map(caption => ({
-      caption,
+      caption: { ...caption, event_sources: events.byGeneration.get(caption.id.toLowerCase()) },
       likes: counts.get(caption.id)?.likes ?? 0,
       dislikes: counts.get(caption.id)?.dislikes ?? 0,
       myVote: votes.get(caption.id) ?? 0,
@@ -168,5 +171,6 @@ export async function loadCaptionFeedBatch(
     hasMore,
     nextOffset,
     canVote,
+    ...(events.error ? { eventDetailsError: events.error } : {}),
   };
 }

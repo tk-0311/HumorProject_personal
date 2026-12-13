@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { addCaptionComment, getCaptionComments, setCaptionCommentLike } from '@/app/captions/actions';
 import type { CaptionComment } from '@/app/captions/actions';
 import type { CommentCursor } from '@/lib/comment-pagination';
+import ReportContentButton from './ReportContentButton';
 
 type CaptionCommentsProps = {
   captionId: string;
@@ -219,7 +220,7 @@ function CommentThread({ captionId, canComment, initiallyOpen = false, embedded 
                 </div>
                 <div className={embedded ? 'flex items-start gap-3' : ''}>
                 <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm">{comment.content}</p>
-                <div className={embedded ? 'shrink-0' : 'mt-3 flex justify-end'}>
+                <div className={embedded ? 'flex shrink-0 flex-col items-end gap-1' : 'mt-3 flex items-center justify-end gap-2'}>
                   {canComment ? (
                     <button
                       type="button"
@@ -242,6 +243,7 @@ function CommentThread({ captionId, canComment, initiallyOpen = false, embedded 
                       <span>{comment.likes}</span>
                     </Link>
                   )}
+                  <ReportContentButton targetType="comment" targetId={comment.id} canReport={canComment} />
                 </div>
                 </div>
               </li>
@@ -266,7 +268,6 @@ function CommentThread({ captionId, canComment, initiallyOpen = false, embedded 
                   className="min-h-11 rounded-lg border border-[var(--border)] px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
                 >Load older comments</button>
               )}
-              {!loading && !pageError && loaded && comments.length > 0 && !hasMore && <p>You’re all caught up.</p>}
             </li>
           </ul>
 

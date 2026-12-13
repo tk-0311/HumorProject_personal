@@ -18,6 +18,7 @@ export async function generateWithChain(client: SupabaseClient, chain: CaptionPr
     if (style === 'all') captions = validateAllCaptionOptions(result.captions);
     else { if (!Array.isArray(result.captions) || result.captions.length !== 3 || result.captions.some(c => typeof c !== 'string' || !c.trim() || c.length > 280) || new Set(result.captions.map(c=>String(c).trim().toLowerCase())).size !== 3) throw new Error(); captions = result.captions as string[]; }
   } catch { throw new ProviderError('Prompt Studio returned invalid caption options.', 502); }
-  onAttempt(result.model, 200);
+  // This is the final model of a remote chain, not an observed provider HTTP status.
+  onAttempt(result.model);
   return { captions, model: result.model, imageDescription: result.image_description };
 }

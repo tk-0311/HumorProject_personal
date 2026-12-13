@@ -2,13 +2,14 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
+import { measurePersonalAction } from "@/lib/telemetry";
 
 export type ProfileState = {
   error: string;
   success: string;
 };
 
-export async function saveProfile(
+async function saveProfileImpl(
   _previousState: ProfileState,
   formData: FormData,
 ): Promise<ProfileState> {
@@ -56,4 +57,8 @@ export async function saveProfile(
   }
 
   return { error: "", success: "Profile saved." };
+}
+
+export async function saveProfile(previousState: ProfileState, formData: FormData): Promise<ProfileState> {
+  return measurePersonalAction('profile.save', () => saveProfileImpl(previousState, formData));
 }

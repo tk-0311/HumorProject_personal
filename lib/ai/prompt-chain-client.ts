@@ -11,12 +11,19 @@ export function promptChainOrigin(value = process.env.PROMPT_CHAIN_URL) {
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/' || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))) throw new Error('PROMPT_CHAIN_URL must be an HTTPS app origin; local HTTP requires a loopback host.');
   return url.origin;
 }
-export async function callPromptChain(client: Pick<SupabaseClient, 'auth'>, path: '/api/v1/captions' | '/api/v1/catalog' | '/api/v1/meme-keywords', body: Record<string, unknown>, transport: typeof fetch = fetch) {
+type PromptChainPath = '/api/v1/captions' | '/api/v1/source-captions' | '/api/v1/source-suggestions' | '/api/v1/source-concepts' | '/api/v1/catalog' | '/api/v1/meme-keywords' | '/api/v1/image-description';
+export async function callPromptChain(client: Pick<SupabaseClient, 'auth'>, path: PromptChainPath, body: Record<string, unknown>, transport: typeof fetch = fetch) {
   const { data: { session }, error } = await client.auth.getSession();
   if (error || !session?.access_token) throw new ProviderError('Sign in again before contacting Prompt Studio.', 401);
+  return callPromptChainWithToken(session.access_token, path, body, transport);
+}
+// The job endpoint verifies this JWT with Auth before using this transport.
+// Bearer-only clients have no browser session for auth.getSession().
+export async function callPromptChainWithToken(token: string, path: PromptChainPath, body: Record<string, unknown>, transport: typeof fetch = fetch) {
+  if (!/^[A-Za-z0-9_.-]{1,8192}$/.test(token)) throw new ProviderError('Sign in again before contacting Prompt Studio.', 401);
   const raw = JSON.stringify({ ...body, version: 1 });
   let response: Response;
-  try { response = await transport(`${promptChainOrigin()}${path}`, { method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(path === '/api/v1/catalog' ? 15000 : path === '/api/v1/meme-keywords' ? 45000 : 270000), headers: serviceHeaders(path, raw, session.access_token), body: raw }); }
+  try { response = await transport(`${promptChainOrigin()}${path}`, { method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(path === '/api/v1/catalog' ? 15000 : path === '/api/v1/source-suggestions' ? 65000 : path === '/api/v1/image-description' ? 35000 : path === '/api/v1/meme-keywords' ? 45000 : 270000), headers: serviceHeaders(path, raw, token), body: raw }); }
   catch { throw new ProviderError('Prompt Studio could not be reached. Please try again shortly.', 503); }
   let result: Record<string, unknown>;
   try { const text = await response.text(); if (text.length > 512000) throw new Error(); result = JSON.parse(text); if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error(); }

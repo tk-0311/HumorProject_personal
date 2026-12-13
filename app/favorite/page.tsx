@@ -7,6 +7,7 @@ import type { Caption } from '../components/CaptionCard';
 import LikedCaptionsList from './LikedCaptionsList';
 import NavBar from '../components/NavBar';
 import MemeFeedShell from '../components/MemeFeedShell';
+import { loadPublishedEventSources } from '@/lib/published-event-sources';
 
 export const metadata: Metadata = {
   title: 'Liked memes | Humor Project',
@@ -42,6 +43,7 @@ export default async function FavoritePage() {
 
   const likedVotes: VoteRow[] = [];
   let loadError = false;
+  let eventDetailsError = '';
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
@@ -71,15 +73,18 @@ export default async function FavoritePage() {
         supabase.from('ai_generations').select('id,situation,caption,style,created_at,image_path').in('id', ids),
         supabase.rpc('caption_vote_counts', { generation_ids: ids }),
       ]);
-      return { captionsResult, countsResult };
+      const events = captionsResult.error ? null : await loadPublishedEventSources(supabase, (captionsResult.data ?? []).map(caption => caption.id));
+      return { captionsResult, countsResult, events };
     }));
 
-    for (const { captionsResult, countsResult } of results) {
+    for (const { captionsResult, countsResult, events } of results) {
       if (captionsResult.error || countsResult.error) {
         loadError = true;
         continue;
       }
-      for (const caption of (captionsResult.data ?? []) as Caption[]) captionsById.set(caption.id, caption);
+      if (events?.error) eventDetailsError = events.error;
+      for (const caption of (captionsResult.data ?? []) as Caption[]) captionsById.set(caption.id,
+        { ...caption, event_sources: events?.byGeneration.get(caption.id.toLowerCase()) });
       for (const count of (countsResult.data ?? []) as VoteCount[]) {
         countsById.set(count.generation_id, { likes: Number(count.likes), dislikes: Number(count.dislikes) });
       }
@@ -110,6 +115,7 @@ export default async function FavoritePage() {
           <p className="mt-2 text-[var(--muted)]">Memes you’ve liked. Tap the thumbs-up button again to take one off this list.</p>
         </header>
         {loadError && <p role="status" className="mb-5 rounded-lg border border-[var(--border)] p-4">Some liked captions couldn’t be loaded. Please refresh to try again.</p>}
+        {eventDetailsError && <p role="status" className="mb-5 text-sm text-[var(--muted)]">{eventDetailsError}</p>}
         {(!loadError || likedCaptions.length > 0) && <LikedCaptionsList initialCaptions={likedCaptions} />}
       </MemeFeedShell>
     </>

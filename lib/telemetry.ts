@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createClient } from '@/utils/supabase/server';
-import { telemetryChainContext, type ChainFailureContext } from '@/lib/ai/chain-diagnostics';
+import { ChainFailure, telemetryChainContext, type ChainFailureContext } from '@/lib/ai/chain-diagnostics';
+import { writeTelemetry, type TelemetryActivity } from './telemetry-writer';
 
 export type TelemetryEvent = {
   route: string;
@@ -12,22 +14,47 @@ export type TelemetryEvent = {
   providerStatus?: number;
   model?: string;
   chainContext?: ChainFailureContext;
+  activity?: TelemetryActivity;
 };
+const actions = new AsyncLocalStorage<{ recorded: boolean; skip: boolean }>();
+
+export function skipActionTelemetry() {
+  const action = actions.getStore();
+  if (action) action.skip = true;
+}
+
+/** One action metric, including unexpected exceptions that bypass a handled result. */
+export async function measurePersonalAction<T>(route: string, execute: () => Promise<T>): Promise<T> {
+  const state = { recorded: false, skip: false }, startedAt = performance.now();
+  return actions.run(state, async () => {
+    try {
+      const result = await execute();
+      if (!state.recorded && !state.skip) {
+        const failed = !!(result && typeof result === 'object' && 'error' in result && result.error);
+        await recordTelemetry({ route, method: 'SERVER_ACTION', success: !failed, httpStatus: 200,
+          durationMs: performance.now() - startedAt, errorCategory: failed ? 'request_failed' : undefined });
+      }
+      return result;
+    } catch (error) {
+      if (!state.recorded && !state.skip) await recordTelemetry({ route, method: 'SERVER_ACTION', success: false,
+        httpStatus: 500, durationMs: performance.now() - startedAt,
+        errorCategory: error instanceof ChainFailure ? error.errorCategory : 'unexpected',
+        ...(error instanceof ChainFailure ? { model: error.model, providerStatus: error.status, chainContext: error.context } : {}) });
+      throw error;
+    }
+  });
+}
 
 /** Best-effort, allow-listed telemetry. Never pass request or user data here. */
 export async function recordTelemetry(event: TelemetryEvent): Promise<void> {
+  const action = actions.getStore();
+  if (action?.recorded || action?.skip) return;
+  if (action) action.recorded = true;
   try {
     const supabase = createClient(await cookies());
-    await supabase.rpc('record_app_telemetry_v3', {
-      p_route: event.route,
-      p_method: event.method,
-      p_success: event.success,
-      p_duration_ms: Math.min(120000, Math.max(0, Math.round(event.durationMs))),
-      p_http_status: event.httpStatus,
-      p_error_category: event.errorCategory ?? null,
-      p_provider_status: event.providerStatus ?? null,
-      p_model: event.model ?? null,
-      p_chain_context: event.success ? null : telemetryChainContext(event.chainContext),
+    await writeTelemetry(supabase, {
+      ...event, surface: 'humor_project', activity: event.activity ?? (event.route === 'caption.generate' ? 'ai' : 'request'),
+      chainContext: event.success ? null : telemetryChainContext(event.chainContext),
     });
   } catch {
     // Telemetry is deliberately non-critical to product requests.

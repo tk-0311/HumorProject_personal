@@ -4,8 +4,9 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { loadCaptionFeedBatch, parseCaptionFeedRequest, type FeedBatch, type MoreCaptionFeedInput } from '@/lib/caption-feed';
 import { loadMemeKeywords } from '@/lib/meme-keywords';
+import { measurePersonalAction, skipActionTelemetry } from '@/lib/telemetry';
 
-export async function getMoreCaptionFeed(input: MoreCaptionFeedInput): Promise<FeedBatch> {
+async function getMoreCaptionFeedImpl(input: MoreCaptionFeedInput): Promise<FeedBatch> {
   const request = parseCaptionFeedRequest(input);
   if (!request) return { items: [], hasMore: false, nextOffset: 0, canVote: false, error: 'Invalid meme feed request.' };
   let canVote = false;
@@ -14,6 +15,7 @@ export async function getMoreCaptionFeed(input: MoreCaptionFeedInput): Promise<F
     const client = createClient(await cookies());
     const { data: { user }, error } = await client.auth.getUser();
     canVote = !error && !!user;
+    if (!canVote) skipActionTelemetry();
     if (request.filters?.keywords.length) {
       const catalog = await loadMemeKeywords(client);
       if (catalog.error) return { ...empty(), error: catalog.error };
@@ -26,4 +28,8 @@ export async function getMoreCaptionFeed(input: MoreCaptionFeedInput): Promise<F
   } catch {
     return { ...empty(), error: 'Captions are unavailable right now. Please try again later.' };
   }
+}
+
+export async function getMoreCaptionFeed(input: MoreCaptionFeedInput): Promise<FeedBatch> {
+  return measurePersonalAction('feed.load', () => getMoreCaptionFeedImpl(input));
 }

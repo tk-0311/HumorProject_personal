@@ -14,6 +14,13 @@ export const memeTopics = [
 export type MemeTopic = typeof memeTopics[number]['id'];
 export type MemeBrowsePath = '/' | '/meme';
 export type MemeKeyword = { id: string; name: string; sort_order: number };
+export const campusSourceFilters = ['campus', 'news', 'events'] as const;
+export type CampusSourceFilter = typeof campusSourceFilters[number];
+
+export function isCampusSourceFilter(value: unknown): value is CampusSourceFilter {
+  return campusSourceFilters.some(source => source === value);
+}
+
 export type MemeFilters = {
   keywords: string[];
   topic: MemeTopic | 'all';
@@ -21,6 +28,7 @@ export type MemeFilters = {
   from: string;
   to: string;
   page: number;
+  source?: CampusSourceFilter;
 };
 
 export type MemeSearchParams = Record<string, string | string[] | undefined>;
@@ -40,7 +48,11 @@ export function parseMemeFilters(params: MemeSearchParams, catalog: readonly Mem
   const rawTopic = first(params.topic);
   const rawStyle = first(params.style);
   const rawPage = first(params.page);
+  const rawSource = first(params.source);
   const filters: MemeFilters = { keywords: [], topic: 'all', style: 'all', from: first(params.from), to: first(params.to), page: 1 };
+
+  if (isCampusSourceFilter(rawSource)) filters.source = rawSource;
+  else if (rawSource && rawSource !== 'all') errors.push('Unknown source filter. Showing all memes.');
 
   if (rawTopic && rawTopic !== 'all') {
     if (memeTopics.some(topic => topic.id === rawTopic)) filters.topic = rawTopic as MemeTopic;
@@ -83,6 +95,7 @@ export function parseMemeFilters(params: MemeSearchParams, catalog: readonly Mem
 
 export function memeHref(filters: MemeFilters, browsePath: MemeBrowsePath = '/meme'): string {
   const params = new URLSearchParams();
+  if (filters.source) params.set('source', filters.source);
   for (const keywordId of filters.keywords) params.append('keyword', keywordId);
   if (filters.topic !== 'all') params.set('topic', filters.topic);
   if (filters.style !== 'all') params.set('style', filters.style);

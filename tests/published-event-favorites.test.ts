@@ -7,7 +7,7 @@ import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createClient } from '@supabase/supabase-js';
 import ts from 'typescript';
-import * as eventSources from '../lib/published-event-sources';
+import * as campusSources from '../lib/published-campus-sources';
 import type { Caption } from '../app/components/CaptionCard';
 
 const id = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
@@ -45,6 +45,9 @@ function harness(options: { ids?: number[]; signedOut?: boolean; sourcesMissing?
         const ids = body?.generation_ids as string[]; assert.ok(ids.length <= 100);
         return Response.json(ids.map(generation_id => ({ generation_id, likes: '7', dislikes: '2' })));
       }
+      if (url.pathname === '/rest/v1/rpc/published_campus_sources') {
+        return Response.json({ code: 'PGRST202', message: 'Fixture reader is unavailable' }, { status: 404 });
+      }
       assert.equal(url.pathname, '/rest/v1/rpc/published_event_sources');
       const ids = body?.p_generation_ids as string[]; assert.ok(ids.length <= 100);
       if (options.sourcesMissing || options.sourcesFailure) return Response.json({ code: options.sourcesMissing ? 'PGRST202' : '42501', message: 'Private fixture error' }, { status: 403 });
@@ -62,7 +65,7 @@ function harness(options: { ids?: number[]; signedOut?: boolean; sourcesMissing?
     'next/headers': { cookies: async () => ({}) },
     '@/utils/supabase/server': { createClient: () => client },
     '@/lib/ai/caption-image': { captionImageUrl: (generationId: string) => `/api/caption-images/${generationId}` },
-    '@/lib/published-event-sources': eventSources,
+    '@/lib/published-campus-sources': campusSources,
     './LikedCaptionsList': LikedCaptionsList,
     '../components/NavBar': () => createElement('nav'),
     '../components/MemeFeedShell': ({ children }: { children: ReactNode }) => createElement('main', null, children),

@@ -22,6 +22,19 @@ test('filter URLs preserve topic, type, UTC dates and pagination', () => {
   assert.equal(memeHref({ ...filters, topic: 'all', style: 'all', page: 1 }), '/meme?from=2026-11-01&to=2026-11-17');
 });
 
+test('campus source views round-trip alongside other filters and reject unknown source values', () => {
+  for (const source of ['campus', 'news', 'events']) {
+    const { filters, errors } = parseMemeFilters({ source, topic: 'coffee', page: '2' });
+    assert.deepEqual(errors, []);
+    assert.equal(filters.source, source);
+    assert.equal(memeHref(filters), `/meme?source=${source}&topic=coffee&page=2`);
+  }
+  const { filters, errors } = parseMemeFilters({ source: 'unknown' });
+  assert.equal(filters.source, undefined);
+  assert.equal(memeHref(filters), '/meme');
+  assert.equal(errors.length, 1);
+});
+
 test('keyword chips support multiple selected IDs with any-match URL state', () => {
   const [academics, transport] = catalog;
   const { filters, errors } = parseMemeFilters({ keyword: [academics.id, transport.id, academics.id], topic: 'midterms' }, catalog);

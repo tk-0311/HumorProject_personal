@@ -3,23 +3,33 @@ import { createRequire } from 'node:module';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { test } from 'node:test';
-import EventSourceFooter from '../app/components/EventSourceFooter';
+import CampusSourceFooter from '../app/components/CampusSourceFooter';
 
 const event = {
   title: 'Campus film screening & conversation',
   url: 'https://events.columbia.edu/cal/event/eventView.do?b=de&guid=CAL-123&recurrenceId=',
 };
-const render = (sources?: unknown) => renderToStaticMarkup(createElement(EventSourceFooter, { sources }));
+const render = (eventSources?: unknown) => renderToStaticMarkup(createElement(CampusSourceFooter, { eventSources }));
 
-test('a published event footer displays its title followed by the original external link', () => {
+test('a published event footer links its title to the original source', () => {
   const markup = render([event]);
   assert.match(markup, /aria-label="Event details"/);
-  assert.match(markup, /Campus film screening &amp; conversation<\/p>/);
+  assert.match(markup, />Event<\/span>/);
+  assert.match(markup, />Campus film screening &amp; conversation <span/);
   assert.match(markup, /href="https:\/\/events\.columbia\.edu\/cal\/event\/eventView\.do\?b=de&amp;guid=CAL-123&amp;recurrenceId="/);
   assert.match(markup, /target="_blank" rel="noopener noreferrer"/);
-  assert.ok(markup.indexOf(event.title.split(' & ')[0]) < markup.indexOf('<a '));
-  assert.match(markup, />https:\/\/events\.columbia\.edu\/cal\/event\/eventView\.do\?b=de&amp;guid=CAL-123&amp;recurrenceId=<\/a>/);
+  assert.doesNotMatch(markup, />https:\/\//);
   assert.doesNotMatch(markup, /<button/);
+});
+
+test('the campus footer renders verified news and event titles once per original source', () => {
+  const article = { kind: 'article', title: 'New dining hall hours', url: 'https://www.columbiaspectator.com/news/2026/12/12/new-dining-hall-hours/' };
+  const sources = [article, { kind: 'event', ...event }];
+  const markup = renderToStaticMarkup(createElement(CampusSourceFooter, { sources, eventSources: [event] }));
+  assert.match(markup, /aria-label="Campus sources"/);
+  assert.match(markup, />News<\/span><a href="https:\/\/www\.columbiaspectator\.com\//);
+  assert.match(markup, />New dining hall hours <span/);
+  assert.equal((markup.match(/<a /g) ?? []).length, 2);
 });
 
 test('footer titles are escaped and unsafe or malformed event links never become anchors', () => {
@@ -71,4 +81,8 @@ test('the published card keeps its joke and renders the event footer outside the
   }
   const ordinary = renderToStaticMarkup(createElement(CaptionCard, { ...props, caption: { ...caption, event_sources: undefined } }));
   assert.match(ordinary, /A short original joke\./); assert.doesNotMatch(ordinary, /Event details|events\.columbia\.edu/);
+  const featured = renderToStaticMarkup(createElement(CaptionCard, { ...props, featured: true }));
+  assert.match(featured, new RegExp(`id="columbia-now-caption-${caption.id}"`));
+  assert.doesNotMatch(featured, /<time|AI caption/);
+  assert.match(featured, /aria-label="Event details"/);
 });

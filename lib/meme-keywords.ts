@@ -4,15 +4,16 @@ import { memeTextQuery, type MemeFilters, type MemeKeyword } from './meme-search
 const keywordIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keywordLimit = 500;
 
-export async function loadKeywordCaptionIds(client: Pick<SupabaseClient, 'rpc'>, filters: MemeFilters, pageSize: number) {
+export async function loadKeywordCaptionIds(client: Pick<SupabaseClient, 'rpc'>, filters: MemeFilters, pageSize: number,
+  offset = (filters.page - 1) * pageSize, through = filters.to ? `${filters.to}T23:59:59.999999Z` : null) {
   const { data, error } = await client.rpc('personal_keyword_caption_feed', {
     p_keyword_ids: filters.keywords,
     p_text_query: memeTextQuery(filters.topic),
     p_style: filters.style === 'all' ? null : filters.style,
     p_from: filters.from ? `${filters.from}T00:00:00.000Z` : null,
-    p_to: filters.to ? `${filters.to}T23:59:59.999999Z` : null,
+    p_to: through,
     p_limit: pageSize + 1,
-    p_offset: (filters.page - 1) * pageSize,
+    p_offset: offset,
   });
   // TABLE(id uuid) is returned as rows, not a UUID array.
   const rows = (error ? [] : data ?? []) as { id: string }[];

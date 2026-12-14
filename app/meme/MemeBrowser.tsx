@@ -2,10 +2,14 @@
 
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { memeHref, memeTopics, validMemeDate, visibleMemeTopics, type MemeBrowsePath, type MemeFilters, type MemeKeyword } from '@/lib/meme-search';
+import { memeHref, memeTopics, validMemeDate, visibleMemeTopics, type CampusSourceFilter, type MemeBrowsePath, type MemeFilters, type MemeKeyword } from '@/lib/meme-search';
 import styles from './MemeBrowser.module.css';
 
 const memeTypes = [{ id: 'dry', label: 'Dry' }, { id: 'wholesome', label: 'Wholesome' }, { id: 'absurd', label: 'Absurd' }] as const;
+const sourceViews: { source?: CampusSourceFilter; label: string }[] = [
+  { label: 'All memes' }, { source: 'campus', label: 'Columbia Now' },
+  { source: 'news', label: 'News' }, { source: 'events', label: 'Events' },
+];
 type Refinements = Pick<MemeFilters, 'style' | 'from' | 'to'>;
 type Refinement = { key: string; label: string; remove: () => void };
 
@@ -114,6 +118,11 @@ export default function MemeBrowser({ filters, errors, keywords, keywordError, c
   return (
     <>
       <section className={styles.search} aria-label="Find a meme">
+        {browsePath === '/meme' && <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Browse by meme source">
+          {sourceViews.map(({ source, label }) => <button key={label} type="button" className={styles.topic}
+            aria-pressed={active.source === source} disabled={pending}
+            onClick={() => navigate({ ...active, source })}>{label}</button>)}
+        </div>}
         <div className={styles.measure} aria-hidden="true"><div ref={measureRef}>{keywords.map(keyword => <span key={keyword.id} className={styles.topic}><span className={styles.check}>✓</span>{keyword.name}</span>)}</div></div>
         <div ref={barRef} className={styles.bar}>
           <div className={styles.primaryTopics} role="group" aria-label="Keywords">{keywords.slice(0, visibleCount).map(keywordButton)}{!keywords.length && <span className={styles.note}>{keywordError ? 'Keywords unavailable' : 'No active keywords'}</span>}</div>

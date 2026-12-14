@@ -7,7 +7,7 @@ import type { Caption } from '../components/CaptionCard';
 import LikedCaptionsList from './LikedCaptionsList';
 import NavBar from '../components/NavBar';
 import MemeFeedShell from '../components/MemeFeedShell';
-import { loadPublishedEventSources } from '@/lib/published-event-sources';
+import { loadPublishedCampusSources } from '@/lib/published-campus-sources';
 
 export const metadata: Metadata = {
   title: 'Liked memes | Humor Project',
@@ -73,18 +73,19 @@ export default async function FavoritePage() {
         supabase.from('ai_generations').select('id,situation,caption,style,created_at,image_path').in('id', ids),
         supabase.rpc('caption_vote_counts', { generation_ids: ids }),
       ]);
-      const events = captionsResult.error ? null : await loadPublishedEventSources(supabase, (captionsResult.data ?? []).map(caption => caption.id));
-      return { captionsResult, countsResult, events };
+      const sources = captionsResult.error ? null : await loadPublishedCampusSources(supabase, (captionsResult.data ?? []).map(caption => caption.id));
+      return { captionsResult, countsResult, sources };
     }));
 
-    for (const { captionsResult, countsResult, events } of results) {
+    for (const { captionsResult, countsResult, sources } of results) {
       if (captionsResult.error || countsResult.error) {
         loadError = true;
         continue;
       }
-      if (events?.error) eventDetailsError = events.error;
+      if (sources?.error) eventDetailsError = sources.error;
       for (const caption of (captionsResult.data ?? []) as Caption[]) captionsById.set(caption.id,
-        { ...caption, event_sources: events?.byGeneration.get(caption.id.toLowerCase()) });
+        { ...caption, campus_sources: sources?.byGeneration.get(caption.id.toLowerCase()),
+          event_sources: sources?.legacyEvents?.get(caption.id.toLowerCase()) });
       for (const count of (countsResult.data ?? []) as VoteCount[]) {
         countsById.set(count.generation_id, { likes: Number(count.likes), dislikes: Number(count.dislikes) });
       }

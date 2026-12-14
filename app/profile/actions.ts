@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { measurePersonalAction } from "@/lib/telemetry";
 
@@ -37,25 +38,25 @@ async function saveProfileImpl(
     return { error: "Please sign in again before saving your profile.", success: "" };
   }
 
-  const { error } = await supabase
+  const { data: savedProfile, error } = await supabase
     .from("profiles")
-    .upsert(
-      {
-        user_id: user.id,
-        f_name: firstName.trim(),
-        l_name: lastName.trim(),
-        address: address.trim() || null,
-        email: email.trim(),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
+    .update({
+      f_name: firstName.trim(),
+      l_name: lastName.trim(),
+      address: address.trim() || null,
+      email: email.trim(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", user.id)
+    .select("user_id")
+    .maybeSingle();
 
-  if (error) {
-    console.error("Profile save failed:", error.message);
+  if (error || !savedProfile) {
+    console.error("Profile save failed:", error?.code ?? "Profile row not found");
     return { error: "Your profile could not be saved. Please try again.", success: "" };
   }
 
+  refresh();
   return { error: "", success: "Profile saved." };
 }
 
